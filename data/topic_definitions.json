@@ -1,0 +1,146 @@
+{
+  "0": {
+    "label": "Transformer-Based Models",
+    "definition": "Descriptions of transformer-based language models such as BERT and GPT, which are pre-trained and used for various natural language processing tasks."
+  },
+  "1": {
+    "label": "N-gram Model",
+    "definition": "A statistical model that predicts the next word in a sequence based on the previous n-1 words."
+  },
+  "2": {
+    "label": "Technological Evolution",
+    "definition": "Reflections on the changes and advancements in technology over a long period, often from a personal perspective."
+  },
+  "3": {
+    "label": "Training Data for Language Models",
+    "definition": "Discussion of the large corpora of text data used to train language models to learn word sequence probabilities."
+  },
+  "4": {
+    "label": "Virtual Writing Companion",
+    "definition": "Descriptions of a virtual entity that assists with reading, writing, and predicting text in a conversational manner."
+  },
+  "5": {
+    "label": "Language Pattern Acquisition",
+    "definition": "Descriptions of how models learn grammar, vocabulary, and context from large amounts of text data."
+  },
+  "6": {
+    "label": "Word Sequence Probability",
+    "definition": "Discussion of assigning probabilities to sequences of words to determine their likelihood within a given language."
+  },
+  "7": {
+    "label": "Text Autocompletion",
+    "definition": "Descriptions of features that predict the next word or phrase in a sentence to assist with typing, such as autocomplete and predictive text."
+  },
+  "8": {
+    "label": "Complex Pattern Recognition",
+    "definition": "Descriptions of how models capture complex patterns and dependencies in language beyond simple statistical models."
+  },
+  "9": {
+    "label": "Neural Network Architectures",
+    "definition": "Descriptions of various neural network architectures used in language modeling, including RNNs, LSTMs, and transformers."
+  },
+  "10": {
+    "label": "Artificial Intelligence for Language",
+    "definition": "A type of artificial intelligence designed to understand and generate human language."
+  },
+  "11": {
+    "label": "NLP Task Descriptions",
+    "definition": "Descriptions of fundamental tasks in natural language processing where language models are applied, including text generation, language translation, and sentiment analysis."
+  },
+  "12": {
+    "label": "Sequence Probability Model",
+    "definition": "A statistical model used to predict the probability of a sequence of words."
+  },
+  "13": {
+    "label": "Text Generation",
+    "definition": "Descriptions of creating new text that is coherent and contextually relevant based on a given prompt."
+  },
+  "14": {
+    "label": "Computer Program for Language",
+    "definition": "A computer program designed to understand, generate, and predict human language."
+  },
+  "15": {
+    "label": "Categories of Language Models",
+    "definition": "Descriptions of different categories and complexities of language models."
+  },
+  "16": {
+    "label": "Statistical Language Model",
+    "definition": "A type of statistical or machine learning model designed to understand, generate, and predict text."
+  },
+  "17": {
+    "label": "Computational Language Model",
+    "definition": "Descriptions of a computational model designed to understand, generate, or predict human language."
+  },
+  "18": {
+    "label": "Functions of Language Models",
+    "definition": "Descriptions of the various functions language models can perform, such as translating languages, answering questions, and summarizing text."
+  },
+  "19": {
+    "label": "Speech Recognition and Synthesis",
+    "definition": "Discussion of converting spoken language into written text and vice versa, including predicting sequences of words."
+  },
+  "20": {
+    "label": "Common Language Model Applications",
+    "definition": "Descriptions of common uses of language models in applications like voice assistants, translation services, and chatbots."
+  },
+  "21": {
+    "label": "Language Model Use Cases",
+    "definition": "Descriptions of applications where language models are used, including chatbots, virtual assistants, and translation services."
+  },
+  "22": {
+    "label": "Machine Translation",
+    "definition": "Discussion of translating text from one language to another using machines while maintaining meaning and understanding."
+  },
+  "23": {
+    "label": "Language Prediction Program",
+    "definition": "Descriptions of a computer program trained on large amounts of text data to predict the likelihood of word sequences."
+  },
+  "24": {
+    "label": "AI Language System",
+    "definition": "A type of artificial intelligence system designed to understand and generate human language."
+  },
+  "25": {
+    "label": "Neural Language Models",
+    "definition": "Descriptions of language models that use neural networks to capture complex patterns in text data."
+  },
+  "26": {
+    "label": "Smart Language Program",
+    "definition": "A smart computer program that helps people understand and use language."
+  },
+  "27": {
+    "label": "Sentiment Analysis",
+    "definition": "Discussion of determining the emotional tone or sentiment expressed in a piece of text."
+  },
+  "28": {
+    "label": "Key Aspects of Language Models",
+    "definition": "Discussion of the fundamental features and concepts that define language models."
+  },
+  "29": {
+    "label": "Language Model Applications",
+    "definition": "Descriptions of various applications of language models in areas such as speech recognition, text generation, machine translation, and sentiment analysis."
+  },
+  "30": {
+    "label": "Language Structure Recognition",
+    "definition": "Descriptions of how models learn to recognize language patterns and structures from large datasets."
+  },
+  "31": {
+    "label": "Conversational Prompt",
+    "definition": "Expressions or phrases used to initiate or engage in conversation, often referencing language models."
+  },
+  "32": {
+    "label": "Deep Learning Language Models",
+    "definition": "Descriptions of language models ranging from simple statistical models to advanced deep learning models like neural networks and transformers."
+  },
+  "33": {
+    "label": "NLP Components",
+    "definition": "Descriptions of fundamental components in natural language processing tasks, including their roles in applications like speech recognition and machine translation."
+  },
+  "34": {
+    "label": "General Applications of Language Models",
+    "definition": "Descriptions of various practical uses and applications of language models."
+  },
+  "35": {
+    "label": "Interactive Query Response",
+    "definition": "Descriptions of how a system generates responses or continuations based on prompts or questions using its knowledge."
+  }
+}
