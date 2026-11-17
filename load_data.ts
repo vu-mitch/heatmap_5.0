@@ -1,8 +1,11 @@
 import * as d3 from 'd3'
 
 export type Topic = { id: number; label: string; parent: number }
+export type Response = { id: string; group: number ; response: string}
 export type Data = {
   topics: Topic[]
+  responses: Response[]
+  groups: string[]
   values: number[][]
 }
 
@@ -17,3 +20,4 @@ export function loadData(): Promise<Data> {
 
 export const color = d3.scaleSequential(d3.interpolateBlues).domain([0, 1])
 export const parentColor = (parent: number) => d3.schemeDark2[parent % 8]
+export const groupColor = (group: number) => d3.schemeTableau10[group]
