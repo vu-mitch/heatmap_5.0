@@ -1,8 +1,10 @@
-// Stufe 1: jede Wahrscheinlichkeit ist ein Rechteck.
+// Topic labels and parent colors beside each row of probabilities.
 import { useEffect, useRef } from 'react'
 import { drawCanvas } from './canvas'
-import { color, type Data } from './load_data'
+import { color, parentColor, type Data } from './load_data'
 
+const LEFT = 255
+const TOP = 8
 const CELL = 8
 const ROW = 16
 
@@ -10,17 +12,29 @@ export function Heatmap({ data }: { data: Data }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const topics = data.values.length
   const responses = data.values[0].length
-  // console.log('Heatmap', {data, topics, responses })
 
   useEffect(() => {
     const canvas = canvasRef.current
     if (!canvas) return
 
-    drawCanvas(canvas, responses * CELL, topics * ROW, (context) => {
+    drawCanvas(canvas, LEFT + responses * CELL, TOP + topics * ROW, (context) => {
+      context.font = '11px system-ui, sans-serif'
+      context.textAlign = 'right'
+      context.textBaseline = 'middle'
+      context.fillStyle = '#212529'
+
       for (let topic = 0; topic < topics; topic++) {
+        const y = topic * ROW + TOP
+        context.fillStyle = '#212529'
+        context.fillText(data.topics[topic].label, LEFT - 12, y + ROW / 2)
+        
+        context.fillStyle = parentColor(data.topics[topic].parent)
+        context.fillRect(LEFT - 8, y, 4, ROW - 1)
+        context.fillStyle = '#212529'
+      
         for (let response = 0; response < responses; response++) {
           context.fillStyle = color(data.values[topic][response])
-          context.fillRect(response * CELL, topic * ROW, CELL, ROW - 1)
+          context.fillRect(LEFT + response * CELL, y, CELL, ROW - 1)
         }
       }
     })
