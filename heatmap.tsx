@@ -21,17 +21,17 @@ export function Heatmap({ data }: { data: Data }) {
       context.font = '11px system-ui, sans-serif'
       context.textAlign = 'right'
       context.textBaseline = 'middle'
-      context.fillStyle = '#212529'
+      // context.fillStyle = '#212529' //
 
       for (let topic = 0; topic < topics; topic++) {
-        const y = topic * ROW + TOP
+        const y = topic * ROW + TOP // 8, 24, 40, 56, ...
         context.fillStyle = '#212529'
-        context.fillText(data.topics[topic].label, LEFT - 12, y + ROW / 2)
+        context.fillText(data.topics[topic].label, LEFT - 12, y + ROW / 2) // 16, 32, 48, 64, ...
         
-        context.fillStyle = parentColor(data.topics[topic].parent)
-        context.fillRect(LEFT - 8, y, 4, ROW - 1)
-        context.fillStyle = '#212529'
-      
+        //context.fillStyle = parentColor(data.topics[topic].parent)
+        //context.fillRect(LEFT - 8, y, 4, ROW - 1)
+        
+        // heatmap cells
         for (let response = 0; response < responses; response++) {
           context.fillStyle = color(data.values[topic][response])
           context.fillRect(LEFT + response * CELL, y, CELL, ROW - 1)
