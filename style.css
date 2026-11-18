@@ -5,8 +5,11 @@ body {
   font-family: system-ui, sans-serif;
 }
 
-canvas {
-  display: block;
-  font-size: 11px;
-  font-family: system-ui, sans-serif;
+.heatmap { position: relative; }
+.heatmap canvas { display: block; font-size: 11px; font-family: system-ui, sans-serif; }
+
+.tooltip {
+  position: absolute; display: none; pointer-events: none; z-index: 5;
+  padding: 6px 8px; border-radius: 4px; background: #212529; color: #fff;
+  font-size: 12px; line-height: 1.4; white-space: nowrap;
 }
