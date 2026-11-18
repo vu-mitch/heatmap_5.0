@@ -2,7 +2,7 @@
 import * as d3 from 'd3'
 import { useEffect, useMemo, useRef } from 'react'
 import { drawCanvas } from './canvas'
-import { color, prob_format, parentColor, groupColor, type Data } from './load_data'
+import { color, prob_format, parentColor, type Data } from './load_data'
 
 const LEFT = 255
 const TOP = 28 // Leave room for group titles above the first row.
@@ -31,6 +31,7 @@ export function Heatmap({ data }: { data: Data }) {
   const CELL = 8
   const rows = data.topics.map((_, topic_idx) => topic_idx)
   const columns = data.responses.map((_, response_idx) => response_idx)
+    .sort((a, b) => data.responses[a].group - data.responses[b].group)
   
   const x = offsets(columns, CELL, (response) => data.responses[response].group)
     // Parent blocks stay closed. The full app passes the parent id here only in cluster order.
@@ -82,13 +83,12 @@ export function Heatmap({ data }: { data: Data }) {
       // group titles above the heatmap
       context.textAlign = 'center'
       context.textBaseline = 'alphabetic'
-      context.font = '600 11px system-ui, sans-serif'
+      context.fillStyle = '#000'
 
       groups.forEach(([group, members]) => {
         const center = (x[members[0].col_idx] + x[members[members.length - 1].col_idx] + CELL) / 2
         
-        context.fillStyle = groupColor(group)
-        context.fillText(data.groups[group], LEFT + center, TOP - 8)
+        context.fillText(data.key_groups[group], LEFT + center, TOP - 8)
       })
       
       if (active) {
@@ -140,6 +140,8 @@ export function Heatmap({ data }: { data: Data }) {
     // redraws the heatmap and outlines the hovered cell
     draw({ i: row_idx, col_idx })
 
+    // puts the tooltip on the left or right depending 
+    // on which half of the plot the cell is
     const flip = x[col_idx] > plotWidth / 2
     tip.style.display = 'block'
     tip.style.left = `${LEFT + x[col_idx] + (flip ? -10 : CELL + 10)}px`
@@ -149,7 +151,7 @@ export function Heatmap({ data }: { data: Data }) {
     tip.replaceChildren(
       ...[
         `${topic.id} · ${topic.label}`,
-        `${response.id} · ${data.groups[response.group]}`,
+        `${response.id} · ${data.key_groups[response.group]}`,
         `p = ${prob_format(data.values[rows[row_idx]][columns[col_idx]])}`,
       ].map((line) => {
         const element = document.createElement('div')
@@ -159,10 +161,33 @@ export function Heatmap({ data }: { data: Data }) {
     )
   }
 
+  // redraw the heatmap when the device pixel ratio changes (e.g. zooming in/out)
+  // magnifying page vs pinching on trackpad lol
+  function currentResolution() {
+    return window.matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`)
+  }
+
+  let resolutionQuery = currentResolution()
+
+  function handleResolutionChange() {
+    const nextResolution = currentResolution()
+    if (nextResolution.media === resolutionQuery.media) return
+
+    // Watch the new ratio so subsequent zoom changes also trigger a redraw.
+    resolutionQuery.removeEventListener('change', handleResolutionChange)
+    resolutionQuery = nextResolution
+    resolutionQuery.addEventListener('change', handleResolutionChange)
+    hideHover()
+  }
+
+  resolutionQuery.addEventListener('change', handleResolutionChange)
+  window.addEventListener('resize', handleResolutionChange)
   canvas.addEventListener('pointermove', showHover)
   canvas.addEventListener('pointerleave', hideHover)
   
   return () => {
+    resolutionQuery.removeEventListener('change', handleResolutionChange)
+    window.removeEventListener('resize', handleResolutionChange)
     canvas.removeEventListener('pointermove', showHover)
     canvas.removeEventListener('pointerleave', hideHover)
   }
