@@ -13,7 +13,6 @@ DATA_FILE = Path(__file__).parent /"data" / "data.json"
 
 
 def clustered_indices(group_ids: Iterable[int], profiles: np.ndarray) -> list[int]:
-    """Order profiles within each existing group by complete-linkage clustering."""
     groups: dict[int, list[int]] = defaultdict(list)
     for index, group in enumerate(group_ids):
         groups[group].append(index)
