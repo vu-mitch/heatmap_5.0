@@ -195,13 +195,41 @@ export function Heatmap({ data }: { data: Data }) {
   }, [data, rows, columns, x, y, CELL, plotWidth])
 
   return (
-    <div className="heatmap">
-      <canvas
-        ref={canvasRef}
-        role="img"
-        aria-label="Interactive heatmap with topic labels, groups and means"
-      />
-      <div ref={tipRef} className="tooltip" />
-    </div>
+    <>
+      <div className="heatmap-controls">
+        <label>
+          Topic order
+          <select defaultValue="id">
+            <option value="id">Topic ID</option>
+            <option value="cluster">Hierarchical clustering</option>
+            <option value="metric">Topic metric (high to low)</option>
+          </select>
+        </label>
+        <label>
+          Response order
+          <select defaultValue="original">
+            <option value="original">Original</option>
+            <option value="cluster">Clustered within group</option>
+          </select>
+        </label>
+        <label>
+          Prompt groups
+          <select defaultValue="">
+            <option value="">All</option>
+            {data.key_groups.map((group, index) => (
+              <option key={index} value={index}>{group}</option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <div className="heatmap">
+        <canvas
+          ref={canvasRef}
+          role="img"
+          aria-label="Interactive heatmap with topic labels, groups and means"
+        />
+        <div ref={tipRef} className="tooltip" />
+      </div>
+    </>
   )
 }
