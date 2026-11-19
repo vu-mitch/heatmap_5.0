@@ -12,7 +12,7 @@ from scipy.spatial.distance import pdist
 DATA_FILE = Path(__file__).parent /"data" / "data.json"
 
 
-def clustered_indices(group_ids: Iterable[int], profiles: np.ndarray) -> list[int]:
+def hierarchiccal_clustering(group_ids: Iterable[int], profiles: np.ndarray) -> list[int]:
     groups: dict[int, list[int]] = defaultdict(list)
     for index, group in enumerate(group_ids):
         groups[group].append(index)
@@ -40,8 +40,12 @@ def load_data() -> dict[str, Any]:
     topics = data["topics"]
     responses = data["responses"]
     values = np.asarray(data["values"], dtype=float).reshape(len(topics), len(responses))
-    data["clustered_topic_indices"] = clustered_indices((topic["parent"] for topic in topics), values)
-    data["clustered_response_indices"] = clustered_indices((response["group"] for response in responses), values.T)
+    # compares topics by their probability profiles across all responses 
+    # clusters topics within each existing parent topic group
+    data["clustered_topic_indices"] = hierarchiccal_clustering((topic["parent"] for topic in topics), values)
+    # compares responses by their probability profiles across all topics
+    # uses values.T so row are probability profiles of responses across all topics
+    data["clustered_response_indices"] = hierarchiccal_clustering((response["group"] for response in responses), values.T)
     return data
 
 
