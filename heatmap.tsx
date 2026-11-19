@@ -2,6 +2,7 @@
 import * as d3 from 'd3'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { drawCanvas } from './canvas'
+import { CellDetails, type Cell } from './cell_details'
 import { color, prob_format, parentColor, type Data } from './load_data'
 
 const LEFT = 255
@@ -27,6 +28,7 @@ const indexAt = (positions: number[], position: number) =>
 export function Heatmap({ data }: { data: Data }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const tipRef = useRef<HTMLDivElement>(null)
+  const [selectedCell, setSelectedCell] = useState<Cell | null>(null)
   // filter option
   const [selectedGroups, setSelectedGroups] = useState<number[]>([])
   
@@ -127,13 +129,8 @@ export function Heatmap({ data }: { data: Data }) {
     if (tip !== null) tip.style.display = 'none'
   }
 
-  // convert mouse pointer to heatmap row and col idcs
-  // and show a tooltip with the topic, group, and probability
-  function showHover(event: PointerEvent) {
-    const canvas = canvasRef.current
-    const tip = tipRef.current
-    if (canvas === null || tip === null) return
-
+  function cellAt(event: MouseEvent) {
+    if (canvas === null) return null
     const bounds = canvas.getBoundingClientRect()
     const scaleX = (LEFT + plotWidth + RIGHT) / bounds.width
     const scaleY = (TOP + plotHeight + 10) / bounds.height
@@ -144,13 +141,29 @@ export function Heatmap({ data }: { data: Data }) {
     const row_idx = indexAt(y, py)
     const col_idx = indexAt(x, px)
     // check if the pointer is actually inside the hovered cell
-    if (!(px >= 0 && py >= 0 && px < plotWidth && py < plotHeight && px < x[col_idx] + CELL && py < y[row_idx] + ROW)) {
+    if (!(px >= 0 && py >= 0 && px < plotWidth && py < plotHeight && px < x[col_idx] + CELL && py < y[row_idx] + ROW - 1)) {
+      return null
+    }
+    return { row_idx, col_idx, topicIndex: rows[row_idx], responseIndex: columns[col_idx] }
+  }
+
+  function openCell(event: MouseEvent) {
+    const cell = cellAt(event)
+    if (cell === null) return
+    hideHover()
+    setSelectedCell({ topicIndex: cell.topicIndex, responseIndex: cell.responseIndex })
+  }
+
+  function showHover(event: PointerEvent) {
+    const tip = tipRef.current
+    if (tip === null) return
+    const cell = cellAt(event)
+    if (cell === null) {
       hideHover()
       return
     }
 
-    const topicIndex = rows[row_idx]
-    const responseIndex = columns[col_idx]
+    const { row_idx, col_idx, topicIndex, responseIndex } = cell
     const topic = data.topics[topicIndex]
     const response = data.responses[responseIndex]
     const sentence = data.sentences?.[topicIndex][responseIndex]
@@ -202,12 +215,14 @@ export function Heatmap({ data }: { data: Data }) {
   window.addEventListener('resize', handleResolutionChange)
   canvas.addEventListener('pointermove', showHover)
   canvas.addEventListener('pointerleave', hideHover)
+  canvas.addEventListener('click', openCell)
   
   return () => {
     resolutionQuery.removeEventListener('change', handleResolutionChange)
     window.removeEventListener('resize', handleResolutionChange)
     canvas.removeEventListener('pointermove', showHover)
     canvas.removeEventListener('pointerleave', hideHover)
+    canvas.removeEventListener('click', openCell)
   }
 
   }, [data, rows, columns, x, y, CELL, plotWidth, plotHeight, showClusters])
@@ -279,6 +294,7 @@ export function Heatmap({ data }: { data: Data }) {
         />
         <div ref={tipRef} className="tooltip" />
       </div>
+      {selectedCell && <CellDetails data={data} cell={selectedCell} onClose={() => setSelectedCell(null)} />}
     </>
   )
 }
