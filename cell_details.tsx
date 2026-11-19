@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { type Data } from './load_data'
+import { color, type Data, type SentencePrediction } from './load_data'
 
 export type Cell = { topicIndex: number; responseIndex: number }
 
@@ -8,6 +8,7 @@ const formatProbability = new Intl.NumberFormat('en', { maximumSignificantDigits
 export function CellDetails({ data, cell, onClose }: { data: Data; cell: Cell; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [view, setView] = useState<'cell' | 'response' | 'topic'>('cell')
+  const [responseDisplay, setResponseDisplay] = useState<'text' | 'heatmap'>('text')
   const { topicIndex, responseIndex } = cell
   const topic = data.topics[topicIndex]
   const response = data.responses[responseIndex]
@@ -31,9 +32,7 @@ export function CellDetails({ data, cell, onClose }: { data: Data; cell: Cell; o
       <div className="cell-dialog-content">
         <header>
           <h2 id="cell-dialog-title">
-            {view === 'cell' && <>{response.id} × {topic.label}</>}
-            {view === 'response' && <>Response {response.id}</>}
-            {view === 'topic' && <>{topic.label}</>}
+            {view === 'topic' ? topic.label : `${response.id} × ${topic.label}`}
           </h2>
           <button type="button" className="cell-dialog-close" aria-label="Close" onClick={() => dialog.current?.close()}>×</button>
         </header>
@@ -56,7 +55,29 @@ export function CellDetails({ data, cell, onClose }: { data: Data; cell: Cell; o
         )}
         {view === 'response' && (
           <>
-            <p className="cell-response-text">{response.response}</p>
+            <label className="cell-response-display">
+              <span>Display</span>
+              <select
+                value={responseDisplay}
+                onChange={(event) => setResponseDisplay(event.currentTarget.value === 'heatmap' ? 'heatmap' : 'text')}
+                disabled={!response.predictions?.length}
+              >
+                <option value="text">Text</option>
+                <option value="heatmap">Text heatmap</option>
+              </select>
+            </label>
+            <p className="cell-response-text">
+              {response.predictions && response.predictions.length > 0 ? (
+                <ResponseTextHeatmap
+                  text={response.response}
+                  predictions={response.predictions}
+                  topics={data.topics}
+                  selectedTopic={topic.id}
+                  selectedProbability={probability}
+                  showHeatmap={responseDisplay === 'heatmap'}
+                />
+              ) : <HighlightedResponse text={response.response} sentence={sentence} />}
+            </p>
             <footer><button type="button" onClick={() => setView('cell')}>Back to cell</button></footer>
           </>
         )}
@@ -69,6 +90,105 @@ export function CellDetails({ data, cell, onClose }: { data: Data; cell: Cell; o
         )}
       </div>
     </dialog>
+  )
+}
+
+function ResponseTextHeatmap({ text, predictions, topics, selectedTopic, selectedProbability, showHeatmap }: {
+  text: string
+  predictions: SentencePrediction[]
+  topics: Data['topics']
+  selectedTopic: number
+  selectedProbability: number
+  showHeatmap: boolean
+}) {
+  const [hover, setHover] = useState<{ prediction: SentencePrediction; x: number; y: number } | null>(null)
+  const selected = predictions.find(({ topic, probability }) =>
+    topic === selectedTopic && probability === selectedProbability)
+  if (!showHeatmap) {
+    if (!selected) return text
+    return (
+      <>
+        {text.slice(0, selected.start)}
+        <mark className="cell-response-highlight">{text.slice(selected.start, selected.end)}</mark>
+        {text.slice(selected.end)}
+      </>
+    )
+  }
+
+  return (
+    <>
+      {predictions.map((prediction, index) => {
+        const { start, end, topic, probability } = prediction
+        const assigned = topic !== -1
+        const Sentence = assigned ? 'mark' : 'span'
+        return (
+          <span key={start}>
+            {text.slice(predictions[index - 1]?.end ?? 0, start)}
+            <Sentence
+              className={prediction === selected ? 'cell-sentence-score cell-sentence-selected' : assigned ? 'cell-sentence-score' : undefined}
+              style={assigned ? { backgroundColor: color(probability), color: probability > 0.4 ? '#fff' : '#000' } : undefined}
+              tabIndex={0}
+              aria-describedby={hover?.prediction === prediction ? 'sentence-probability-tooltip' : undefined}
+              onPointerEnter={(event) => setHover({ prediction, x: event.clientX, y: event.clientY })}
+              onPointerMove={(event) => setHover({ prediction, x: event.clientX, y: event.clientY })}
+              onPointerLeave={() => setHover(null)}
+              onFocus={(event) => {
+                const bounds = event.currentTarget.getBoundingClientRect()
+                setHover({ prediction, x: bounds.left, y: bounds.bottom })
+              }}
+              onBlur={() => setHover(null)}
+            >
+              {text.slice(start, end)}
+            </Sentence>
+          </span>
+        )
+      })}
+      {text.slice(predictions.at(-1)?.end ?? 0)}
+      {hover && (
+        <span
+          id="sentence-probability-tooltip"
+          className="sentence-probability-tooltip"
+          role="tooltip"
+          style={{
+            left: `clamp(8px, ${hover.x + 12}px, 100vw - var(--tooltip-width) - 8px)`,
+            top: hover.y + (hover.y > window.innerHeight - 140 ? -12 : 16),
+            transform: hover.y > window.innerHeight - 140 ? 'translateY(-100%)' : undefined,
+          }}
+        >
+          <strong>{topics.find((topic) => topic.id === hover.prediction.topic)?.label ?? 'Unassigned'}</strong>
+          {hover.prediction.topic !== -1 && (
+            <>
+              <span className="sentence-tooltip-value">
+                <span>Probability</span>
+                <span>{hover.prediction.probability}</span>
+              </span>
+              <span className="sentence-tooltip-track" aria-hidden="true">
+                <span style={{ width: `${hover.prediction.probability * 100}%`, backgroundColor: color(hover.prediction.probability) }} />
+              </span>
+            </>
+          )}
+        </span>
+      )}
+    </>
+  )
+}
+
+function HighlightedResponse({ text, sentence }: { text: string; sentence?: string | null }) {
+  if (!sentence?.trim()) return text
+
+  // Match the modeled sentence while preserving whitespace in the original response.
+  const pattern = sentence.trim().split(/\s+/)
+    .map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+    .join('\\s+')
+  const match = new RegExp(pattern, 'u').exec(text)
+  if (!match) return text
+
+  return (
+    <>
+      {text.slice(0, match.index)}
+      <mark className="cell-response-highlight">{match[0]}</mark>
+      {text.slice(match.index + match[0].length)}
+    </>
   )
 }
 
