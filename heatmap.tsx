@@ -32,16 +32,19 @@ export function Heatmap({ data }: { data: Data }) {
   
   const CELL = 8
   const [topicOrder, setTopicOrder] = useState('id')
+  const [responseOrder, setResponseOrder] = useState('original')
   const showClusters = topicOrder === 'cluster'
   const rows = useMemo(
     () => showClusters ? data.clustered_topic_indices : data.topics.map((_, index) => index),
     [data, showClusters],
   )
-  // filter: returns boolean array of indices of responses that are in selectedGroups
-  const columns = useMemo(() => data.responses
-    .map((_, responseIndex) => responseIndex)
-    .filter((responseIndex) => selectedGroups.length === 0 || selectedGroups.includes(data.responses[responseIndex].group))
-    .sort((a, b) => data.responses[a].group - data.responses[b].group), [data, selectedGroups])
+  const columns = useMemo(() => {
+    const clusteredOrder = responseOrder === 'cluster'
+      ? data.clustered_response_indices
+      : undefined
+    const order = clusteredOrder ?? d3.sort(d3.range(data.responses.length), (index) => data.responses[index].group)
+    return order.filter((index) => selectedGroups.length === 0 || selectedGroups.includes(data.responses[index].group))
+  }, [data, responseOrder, selectedGroups])
   
   const x = offsets(columns, CELL, (response) => data.responses[response].group)
   const y = offsets(rows, ROW, (topic) => showClusters ? data.topics[topic].parent : 0)
@@ -220,11 +223,17 @@ export function Heatmap({ data }: { data: Data }) {
             <option value="metric">Topic metric (high to low)</option>
           </select>
         </label>
-        <label>selectedGroups
-          Response order
-          <select defaultValue="original">
+        <label>
+          <span id="response-order-label">Response order</span>
+          <select
+            aria-labelledby="response-order-label"
+            value={data.clustered_response_indices ? responseOrder : 'original'}
+            onChange={(event) => setResponseOrder(event.currentTarget.value)}
+          >
             <option value="original">Original</option>
-            <option value="cluster">Clustered within group</option>
+            <option value="cluster" disabled={!data.clustered_response_indices}>
+              {data.clustered_response_indices ? 'Clustered within group' : 'Clustered within group (unavailable)'}
+            </option>
           </select>
         </label>
         <div className="prompt-groups">

@@ -8,6 +8,7 @@ export type Data = {
   key_groups: string[]
   values: number[][]
   clustered_topic_indices: number[]
+  clustered_response_indices?: number[]
 }
 
 export function loadData(): Promise<Data> {
