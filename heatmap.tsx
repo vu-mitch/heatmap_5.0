@@ -1,6 +1,6 @@
 // Topic labels and parent colors beside each row of probabilities.
 import * as d3 from 'd3'
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { drawCanvas } from './canvas'
 import { color, prob_format, parentColor, type Data } from './load_data'
 
@@ -27,17 +27,20 @@ const indexAt = (positions: number[], position: number) =>
 export function Heatmap({ data }: { data: Data }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const tipRef = useRef<HTMLDivElement>(null)
+  const [selectedGroups, setSelectedGroups] = useState<number[]>([])
   
   const CELL = 8
   const rows = data.topics.map((_, topic_idx) => topic_idx)
-  const columns = data.responses.map((_, response_idx) => response_idx)
-    .sort((a, b) => data.responses[a].group - data.responses[b].group)
+  const columns = useMemo(() => data.responses
+    .map((_, responseIndex) => responseIndex)
+    .filter((responseIndex) => selectedGroups.length === 0 || selectedGroups.includes(data.responses[responseIndex].group))
+    .sort((a, b) => data.responses[a].group - data.responses[b].group), [data, selectedGroups])
   
   const x = offsets(columns, CELL, (response) => data.responses[response].group)
     // Parent blocks stay closed. The full app passes the parent id here only in cluster order.
   const y = rows.map((_, index) => index * ROW) // no extra gaps
-  const plotWidth = x[x.length - 1] + CELL 
-  const plotHeight = y[y.length - 1] + ROW 
+  const plotWidth = (x.at(-1) ?? -CELL) + CELL
+  const plotHeight = (y.at(-1) ?? -ROW) + ROW
 
   useEffect(() => {
     const canvas = canvasRef.current
@@ -130,7 +133,7 @@ export function Heatmap({ data }: { data: Data }) {
     const row_idx = indexAt(y, py)
     const col_idx = indexAt(x, px)
     // check if the pointer is actually inside the hovered cell
-    if (!(px >= 0 && py >= 0 && px < x[col_idx] + CELL && py < y[row_idx] + ROW)) {
+    if (!(px >= 0 && py >= 0 && px < plotWidth && py < plotHeight && px < x[col_idx] + CELL && py < y[row_idx] + ROW)) {
       hideHover()
       return
     }
@@ -212,15 +215,36 @@ export function Heatmap({ data }: { data: Data }) {
             <option value="cluster">Clustered within group</option>
           </select>
         </label>
-        <label>
-          Prompt groups
-          <select defaultValue="">
-            <option value="">All</option>
-            {data.key_groups.map((group, index) => (
-              <option key={index} value={index}>{group}</option>
-            ))}
-          </select>
-        </label>
+        <div className="prompt-groups">
+          <span id="prompt-groups-label">Prompt groups</span>
+          <details>
+            <summary aria-labelledby="prompt-groups-label prompt-groups-selection">
+              <span id="prompt-groups-selection">
+                {selectedGroups.length === 0 ? 'All' : `${selectedGroups.length} selected`}
+              </span>
+            </summary>
+            <div className="prompt-groups-options">
+              {data.key_groups.map((group, index) => (
+                <label key={index}>
+                  <input
+                    type="checkbox"
+                    checked={selectedGroups.includes(index)}
+                    onChange={(event) => {
+                      const checked = event.currentTarget.checked
+                      setSelectedGroups((current) => checked
+                        ? [...current, index]
+                        : current.filter((selected) => selected !== index))
+                    }}
+                  />
+                  {group}
+                </label>
+              ))}
+              <button type="button" disabled={selectedGroups.length === 0} onClick={() => setSelectedGroups([])}>
+                Clear selection
+              </button>
+            </div>
+          </details>
+        </div>
       </div>
       <div className="heatmap">
         <canvas

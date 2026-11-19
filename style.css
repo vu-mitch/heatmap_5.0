@@ -8,17 +8,20 @@ body {
 .heatmap-controls {
   display: flex;
   flex-wrap: wrap;
+  align-items: start;
   gap: 16px;
   margin-bottom: 12px;
 }
 
-.heatmap-controls label {
+.heatmap-controls > label,
+.prompt-groups {
   display: grid;
   gap: 4px;
   font-size: 14px;
 }
 
-.heatmap-controls select {
+.heatmap-controls select,
+.prompt-groups summary {
   min-width: 200px;
   padding: 6px 8px;
   border: 1px solid #ced4da;
@@ -27,6 +30,33 @@ body {
   color: inherit;
   font: inherit;
 }
+
+.prompt-groups details { position: relative; }
+.prompt-groups summary { cursor: pointer; }
+
+.prompt-groups-options {
+  position: absolute;
+  z-index: 6;
+  top: 100%;
+  left: 0;
+  min-width: 100%;
+  box-sizing: border-box;
+  max-height: 240px;
+  overflow: auto;
+  padding: 8px;
+  border: 1px solid #ced4da;
+  border-radius: 4px;
+  background: #fff;
+}
+
+.prompt-groups-options label {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding-block: 3px;
+}
+
+.prompt-groups-options button { margin-top: 6px; }
 
 .heatmap { position: relative; }
 .heatmap canvas { display: block; font-size: 11px; font-family: system-ui, sans-serif; }
