@@ -149,8 +149,11 @@ export function Heatmap({ data }: { data: Data }) {
       return
     }
 
-    const topic = data.topics[rows[row_idx]]
-    const response = data.responses[columns[col_idx]]
+    const topicIndex = rows[row_idx]
+    const responseIndex = columns[col_idx]
+    const topic = data.topics[topicIndex]
+    const response = data.responses[responseIndex]
+    const sentence = data.sentences?.[topicIndex][responseIndex]
     // redraws the heatmap and outlines the hovered cell
     draw({ i: row_idx, col_idx })
 
@@ -166,7 +169,8 @@ export function Heatmap({ data }: { data: Data }) {
       ...[
         `${topic.id} · ${topic.label}`,
         `${response.id} · ${data.key_groups[response.group]}`,
-        `p = ${prob_format(data.values[rows[row_idx]][columns[col_idx]])}`,
+        `p = ${prob_format(data.values[topicIndex][responseIndex])}`,
+        ...(sentence ? [sentence] : []),
       ].map((line) => {
         const element = document.createElement('div')
         element.textContent = line

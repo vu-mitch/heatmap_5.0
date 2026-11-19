@@ -7,6 +7,7 @@ export type Data = {
   responses: Response[]
   key_groups: string[]
   values: number[][]
+  sentences?: (string | null)[][]
   clustered_topic_indices: number[]
   clustered_response_indices?: number[]
 }

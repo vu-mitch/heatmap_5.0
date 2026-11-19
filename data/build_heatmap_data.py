@@ -1,0 +1,81 @@
+"""Build the heatmap from sentence predictions and their source responses."""
+
+import json
+import math
+from tempfile import NamedTemporaryFile
+from pathlib import Path
+
+from generate_data import DATA_DIR, read_csv, read_json
+
+
+def build_heatmap_data():
+    _, response_rows = read_csv("responses.csv")
+    _, predictions = read_csv("topic_modeling.csv")
+    labels = read_json("topic_labels.json")
+    parents = read_json("generation_metadata.json")["topic_parents"]
+
+    key_groups = list(dict.fromkeys(row["prompt_key"] for row in response_rows))
+    group_ids = {key: index for index, key in enumerate(key_groups)}
+    responses = [
+        {"id": f"r{index:04d}", "group": group_ids[row["prompt_key"]], "response": row["response"]}
+        for index, row in enumerate(response_rows)
+    ]
+    normalized_responses = [" ".join(row["response"].split()) for row in response_rows]
+
+    winners = {}
+    for row in predictions:
+        topic = int(row["topic"])
+        if topic == -1:
+            continue
+
+        response_index = int(row["response_idx"])
+        sentence_index = int(row["sentence_idx"])
+        sentence = row["sentence"]
+        probability = float(row["prob"])
+        if not 0 <= response_index < len(responses):
+            raise ValueError(f"Unknown response_idx {response_index}")
+        if row["prompt_key"] != response_rows[response_index]["prompt_key"]:
+            raise ValueError(f"Prompt key mismatch for response_idx {response_index}")
+        if not sentence.strip() or " ".join(sentence.split()) not in normalized_responses[response_index]:
+            raise ValueError(f"Sentence {sentence_index} is missing from response_idx {response_index}")
+        if not math.isfinite(probability) or not 0 <= probability <= 1:
+            raise ValueError(f"Invalid probability for topic {topic}, response_idx {response_index}")
+
+        key = (topic, response_index)
+        # Prefer the earliest sentence when probabilities tie.
+        rank = (probability, -sentence_index)
+        if key not in winners or rank > winners[key][0]:
+            winners[key] = (rank, sentence)
+
+    topics = [
+        {"id": topic, "label": labels[str(topic)]["label"], "parent": parents[str(topic)]}
+        for topic in sorted({topic for topic, _ in winners})
+    ]
+    values = [[0.0] * len(responses) for _ in topics]
+    sentences = [[None] * len(responses) for _ in topics]
+    topic_indices = {topic["id"]: index for index, topic in enumerate(topics)}
+    for (topic, response_index), ((probability, _), sentence) in winners.items():
+        row_index = topic_indices[topic]
+        values[row_index][response_index] = probability
+        sentences[row_index][response_index] = sentence
+
+    return {
+        "key_groups": key_groups,
+        "topics": topics,
+        "responses": responses,
+        "values": values,
+        "sentences": sentences,
+    }
+
+
+if __name__ == "__main__":
+    data = build_heatmap_data()
+    output = DATA_DIR / "data.json"
+    with NamedTemporaryFile(mode="w", dir=DATA_DIR, encoding="utf-8", delete=False) as file:
+        temporary = Path(file.name)
+    try:
+        temporary.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        temporary.replace(output)
+    finally:
+        temporary.unlink(missing_ok=True)
+    print(f"Wrote {output}: {len(data['topics'])} topics, {len(data['responses'])} responses")
