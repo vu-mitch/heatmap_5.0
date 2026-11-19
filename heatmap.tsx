@@ -27,18 +27,24 @@ const indexAt = (positions: number[], position: number) =>
 export function Heatmap({ data }: { data: Data }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const tipRef = useRef<HTMLDivElement>(null)
+  // filter option
   const [selectedGroups, setSelectedGroups] = useState<number[]>([])
   
   const CELL = 8
-  const rows = data.topics.map((_, topic_idx) => topic_idx)
+  const [topicOrder, setTopicOrder] = useState('id')
+  const showClusters = topicOrder === 'cluster'
+  const rows = useMemo(
+    () => showClusters ? data.clustered_topic_indices : data.topics.map((_, index) => index),
+    [data, showClusters],
+  )
+  // filter: returns boolean array of indices of responses that are in selectedGroups
   const columns = useMemo(() => data.responses
     .map((_, responseIndex) => responseIndex)
     .filter((responseIndex) => selectedGroups.length === 0 || selectedGroups.includes(data.responses[responseIndex].group))
     .sort((a, b) => data.responses[a].group - data.responses[b].group), [data, selectedGroups])
   
   const x = offsets(columns, CELL, (response) => data.responses[response].group)
-    // Parent blocks stay closed. The full app passes the parent id here only in cluster order.
-  const y = rows.map((_, index) => index * ROW) // no extra gaps
+  const y = offsets(rows, ROW, (topic) => showClusters ? data.topics[topic].parent : 0)
   const plotWidth = (x.at(-1) ?? -CELL) + CELL
   const plotHeight = (y.at(-1) ?? -ROW) + ROW
 
@@ -48,7 +54,8 @@ export function Heatmap({ data }: { data: Data }) {
     if (canvas === null || tip === null) return
 
     // column blocks for group titles
-    // [0, [{ col_idx: 0, group: 0 }, /* ... */ { col_idx: 29, group: 0 }]],
+    // filter: columns already filtered by selectedGroups    
+    // items: [0, [{ col_idx: 0, group: 0 }, /* ... */ { col_idx: 29, group: 0 }]],
     const items = columns.map((response, col_idx) => {
       return {
         col_idx: col_idx,
@@ -73,9 +80,10 @@ export function Heatmap({ data }: { data: Data }) {
         context.fillStyle = '#212529'
         context.fillText(data.topics[topic].label, LEFT - 12, rowY + ROW / 2)
         
-        // rectangles for clustering parent colors
-        // context.fillStyle = parentColor(data.topics[topic].parent)
-        // context.fillRect(LEFT - 8, rowY, 4, ROW - 1)
+        if (showClusters) {
+          context.fillStyle = parentColor(data.topics[topic].parent)
+          context.fillRect(LEFT - 8, rowY, 4, ROW - 1)
+        }
 
         columns.forEach((response, col_idx) => {
           context.fillStyle = color(data.values[topic][response])
@@ -195,20 +203,24 @@ export function Heatmap({ data }: { data: Data }) {
     canvas.removeEventListener('pointerleave', hideHover)
   }
 
-  }, [data, rows, columns, x, y, CELL, plotWidth])
+  }, [data, rows, columns, x, y, CELL, plotWidth, plotHeight, showClusters])
 
   return (
     <>
       <div className="heatmap-controls">
         <label>
-          Topic order
-          <select defaultValue="id">
+          <span id="topic-order-label">Topic order</span>
+          <select
+            aria-labelledby="topic-order-label"
+            value={topicOrder}
+            onChange={(event) => setTopicOrder(event.currentTarget.value)}
+          >
             <option value="id">Topic ID</option>
             <option value="cluster">Hierarchical clustering</option>
             <option value="metric">Topic metric (high to low)</option>
           </select>
         </label>
-        <label>
+        <label>selectedGroups
           Response order
           <select defaultValue="original">
             <option value="original">Original</option>
