@@ -2,7 +2,7 @@
 import * as d3 from 'd3'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { drawCanvas } from './canvas'
-import { CellDetails, type Cell } from './cell_details'
+import { CellDetails, SelectionDetails, type Cell } from './cell_details'
 import { color, prob_format, type Data } from './load_data'
 
 const LEFT = 255
@@ -10,6 +10,16 @@ const TOP = 28 // Leave room for group titles above the first row.
 const RIGHT = 70
 const ROW = 16
 const GAP = 6
+const PARENT_TOPICS = [
+  { label: 'What language models are', ids: [10, 14, 16, 17, 24, 26, 28] },
+  { label: 'Model families, architectures, and evolution', ids: [0, 1, 2, 9, 15, 25, 32] },
+  { label: 'Training and learning language patterns', ids: [3, 5, 8, 30] },
+  { label: 'Sequence prediction and text generation', ids: [6, 7, 12, 13, 23] },
+  { label: 'Language processing tasks and applications', ids: [11, 18, 19, 20, 21, 22, 27, 29, 33, 34] },
+  { label: 'Writing assistance and conversation', ids: [4, 31, 35] },
+  { label: 'Uncategorized', ids: [] },
+]
+const parentByTopicId = new Map(PARENT_TOPICS.flatMap(({ ids }, parent) => ids.map((id) => [id, parent] as const)))
 
 // Pixel offsets with an extra gap at each group or cluster boundary.
 function offsets(items: number[], size: number, block: (item: number) => number) {
@@ -28,7 +38,9 @@ const indexAt = (positions: number[], position: number) =>
 export function Heatmap({ data }: { data: Data }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const tipRef = useRef<HTMLDivElement>(null)
+  const selectionRef = useRef(new Map<string, Cell>())
   const [selectedCell, setSelectedCell] = useState<Cell | null>(null)
+  const [selectedCells, setSelectedCells] = useState<Cell[] | null>(null)
   // filter option
   const [selectedGroups, setSelectedGroups] = useState<number[]>([])
   
@@ -36,10 +48,15 @@ export function Heatmap({ data }: { data: Data }) {
   const [topicOrder, setTopicOrder] = useState('id')
   const [responseOrder, setResponseOrder] = useState('original')
   const showClusters = topicOrder === 'cluster'
-  const rows = useMemo(
-    () => showClusters ? data.clustered_topic_indices : data.topics.map((_, index) => index),
-    [data, showClusters],
-  )
+  const showParents = topicOrder === 'parent'
+  const parentIds = useMemo(() => data.topics.map(({ id }) =>
+    parentByTopicId.get(id) ?? PARENT_TOPICS.length - 1), [data.topics])
+  const rows = useMemo(() => {
+    if (showClusters) return data.clustered_topic_indices
+    const indices = data.topics.map((_, index) => index)
+    return showParents ? d3.sort(indices, (index) => parentIds[index]) : indices
+  }, [data, parentIds, showClusters, showParents])
+  const rowGroups = showParents ? parentIds : showClusters ? data.topic_cluster_ids : undefined
   const columns = useMemo(() => {
     const clusteredOrder = responseOrder === 'cluster'
       ? data.clustered_response_indices
@@ -49,7 +66,7 @@ export function Heatmap({ data }: { data: Data }) {
   }, [data, responseOrder, selectedGroups])
   
   const x = offsets(columns, CELL, (response) => data.responses[response].group)
-  const y = offsets(rows, ROW, (topic) => showClusters ? data.topic_cluster_ids[topic] : 0)
+  const y = offsets(rows, ROW, (topic) => rowGroups?.[topic] ?? 0)
   const plotWidth = (x.at(-1) ?? -CELL) + CELL
   const plotHeight = (y.at(-1) ?? -ROW) + ROW
 
@@ -57,6 +74,10 @@ export function Heatmap({ data }: { data: Data }) {
     const canvas = canvasRef.current
     const tip = tipRef.current
     if (canvas === null || tip === null) return
+    type Point = { px: number; py: number }
+    let drag: { pointerId: number; start: Point; moved: boolean; additive: boolean } | undefined
+    const selection = selectionRef.current
+    const cellKey = ({ topicIndex, responseIndex }: Cell) => `${topicIndex}:${responseIndex}`
 
     // column blocks for group titles
     // filter: columns already filtered by selectedGroups    
@@ -70,7 +91,7 @@ export function Heatmap({ data }: { data: Data }) {
     const groups = d3.groups(items, item => item.group)
 
     // allow drawing with an optional hovered cell
-    function draw(active?: { i: number; col_idx: number }) {
+    function draw(active?: { i: number; col_idx: number }, preview?: { left: number; top: number; right: number; bottom: number }) {
       const canv = canvasRef.current
       if (canv === null) return
 
@@ -85,14 +106,21 @@ export function Heatmap({ data }: { data: Data }) {
         context.fillStyle = '#212529'
         context.fillText(data.topics[topic].label, LEFT - 12, rowY + ROW / 2)
 
-        if (showClusters) {
-          context.fillStyle = d3.schemeDark2[data.topic_cluster_ids[topic]]
+        if (rowGroups) {
+          context.fillStyle = d3.schemeDark2[rowGroups[topic]]
           context.fillRect(LEFT - 8, rowY, 4, ROW - 1)
         }
 
         columns.forEach((response, col_idx) => {
           context.fillStyle = color(data.values[topic][response])
           context.fillRect(LEFT + x[col_idx], rowY, CELL, ROW - 1)
+          if (selection.has(cellKey({ topicIndex: topic, responseIndex: response }))) {
+            context.fillStyle = '#ffeb0080'
+            context.fillRect(LEFT + x[col_idx], rowY, CELL, ROW - 1)
+            context.strokeStyle = '#dbad00'
+            context.lineWidth = 0.5
+            context.strokeRect(LEFT + x[col_idx] + 0.5, rowY + 0.5, CELL - 1, ROW - 2)
+          }
         })
       })
       
@@ -117,6 +145,13 @@ export function Heatmap({ data }: { data: Data }) {
         context.lineWidth = 2.5
         context.strokeRect(cellX, cellY, CELL, ROW - 1)
       }
+      if (preview) {
+        const { left, top, right, bottom } = preview
+        context.fillStyle = '#ffeb0040'
+        context.strokeStyle = '#dbad00'
+        context.fillRect(LEFT + left, TOP + top, right - left, bottom - top)
+        context.strokeRect(LEFT + left, TOP + top, right - left, bottom - top)
+      }
     })
   }
   // draw initial heatmap without any hovered cell
@@ -129,14 +164,19 @@ export function Heatmap({ data }: { data: Data }) {
     if (tip !== null) tip.style.display = 'none'
   }
 
-  function cellAt(event: MouseEvent) {
-    if (canvas === null) return null
+  function pointerPosition(event: PointerEvent) {
+    if (!canvas) throw new Error('Heatmap canvas is unavailable')
     const bounds = canvas.getBoundingClientRect()
     const scaleX = (LEFT + plotWidth + RIGHT) / bounds.width
     const scaleY = (TOP + plotHeight + 10) / bounds.height
     // pointer position relative to the heatmap (not the canvas)
     const px = (event.clientX - bounds.left) * scaleX - LEFT
     const py = (event.clientY - bounds.top) * scaleY - TOP
+    return { px, py }
+  }
+
+  function cellAt(event: PointerEvent) {
+    const { px, py } = pointerPosition(event)
     // find the row and col indices of the hovered cell
     const row_idx = indexAt(y, py)
     const col_idx = indexAt(x, px)
@@ -147,16 +187,88 @@ export function Heatmap({ data }: { data: Data }) {
     return { row_idx, col_idx, topicIndex: rows[row_idx], responseIndex: columns[col_idx] }
   }
 
-  function openCell(event: MouseEvent) {
-    const cell = cellAt(event)
-    if (cell === null) return
+  function selectionBounds(start: Point, end: Point) {
+    const px = Math.max(0, Math.min(plotWidth, end.px))
+    const py = Math.max(0, Math.min(plotHeight, end.py))
+    return {
+      left: Math.min(start.px, px), right: Math.max(start.px, px),
+      top: Math.min(start.py, py), bottom: Math.max(start.py, py),
+    }
+  }
+
+  function startSelection(event: PointerEvent) {
+    if (event.button !== 0 || drag || !cellAt(event)) return
+    drag = {
+      pointerId: event.pointerId, start: pointerPosition(event), moved: false,
+      additive: event.metaKey || event.ctrlKey,
+    }
+    canvas?.setPointerCapture(event.pointerId)
+  }
+
+  function finishSelection(event: PointerEvent) {
+    if (drag?.pointerId !== event.pointerId) return
+    const { start, moved, additive } = drag
+    drag = undefined
+    if (!moved) {
+      const cell = cellAt(event)
+      if (cell) {
+        const { topicIndex, responseIndex } = cell
+        if (additive) {
+          const key = cellKey(cell)
+          if (!selection.delete(key)) selection.set(key, { topicIndex, responseIndex })
+        } else if (selection.has(cellKey(cell))) {
+          const visibleColumns = new Set(columns)
+          setSelectedCells([...selection.values()].filter((item) => visibleColumns.has(item.responseIndex)))
+        } else if (selection.size) {
+          selection.clear()
+        } else {
+          setSelectedCell({ topicIndex, responseIndex })
+        }
+      }
+      hideHover()
+      return
+    }
+
+    const { left, right, top, bottom } = selectionBounds(start, pointerPosition(event))
+    const selectedColumns = columns.filter((_, index) => x[index] <= right && x[index] + CELL > left)
+    const selectedRows = rows.filter((_, index) => y[index] <= bottom && y[index] + ROW - 1 > top)
+    if (!additive) selection.clear()
+    for (const topicIndex of selectedRows) {
+      for (const responseIndex of selectedColumns) {
+        const cell = { topicIndex, responseIndex }
+        selection.set(cellKey(cell), cell)
+      }
+    }
     hideHover()
-    setSelectedCell({ topicIndex: cell.topicIndex, responseIndex: cell.responseIndex })
+  }
+
+  function cancelSelection(event: PointerEvent) {
+    if (drag?.pointerId !== event.pointerId) return
+    drag = undefined
+    hideHover()
+  }
+
+  function clearSelection(event: KeyboardEvent) {
+    if (event.key !== 'Escape') return
+    if (document.querySelector('dialog[open]')) return
+    drag = undefined
+    selection.clear()
+    hideHover()
   }
 
   function showHover(event: PointerEvent) {
     const tip = tipRef.current
     if (tip === null) return
+    if (drag) {
+      if (drag.pointerId !== event.pointerId) return
+      const end = pointerPosition(event)
+      drag.moved ||= Math.hypot(end.px - drag.start.px, end.py - drag.start.py) >= 3
+      if (drag.moved) {
+        tip.style.display = 'none'
+        draw(undefined, selectionBounds(drag.start, end))
+      }
+      return
+    }
     const cell = cellAt(event)
     if (cell === null) {
       hideHover()
@@ -213,19 +325,25 @@ export function Heatmap({ data }: { data: Data }) {
 
   resolutionQuery.addEventListener('change', handleResolutionChange)
   window.addEventListener('resize', handleResolutionChange)
+  window.addEventListener('keydown', clearSelection)
   canvas.addEventListener('pointermove', showHover)
   canvas.addEventListener('pointerleave', hideHover)
-  canvas.addEventListener('click', openCell)
+  canvas.addEventListener('pointerdown', startSelection)
+  canvas.addEventListener('pointerup', finishSelection)
+  canvas.addEventListener('lostpointercapture', cancelSelection)
   
   return () => {
     resolutionQuery.removeEventListener('change', handleResolutionChange)
     window.removeEventListener('resize', handleResolutionChange)
+    window.removeEventListener('keydown', clearSelection)
     canvas.removeEventListener('pointermove', showHover)
     canvas.removeEventListener('pointerleave', hideHover)
-    canvas.removeEventListener('click', openCell)
+    canvas.removeEventListener('pointerdown', startSelection)
+    canvas.removeEventListener('pointerup', finishSelection)
+    canvas.removeEventListener('lostpointercapture', cancelSelection)
   }
 
-  }, [data, rows, columns, x, y, CELL, plotWidth, plotHeight, showClusters])
+  }, [data, rows, columns, x, y, CELL, plotWidth, plotHeight, rowGroups])
 
   return (
     <>
@@ -238,6 +356,7 @@ export function Heatmap({ data }: { data: Data }) {
             onChange={(event) => setTopicOrder(event.currentTarget.value)}
           >
             <option value="id">Topic ID</option>
+            <option value="parent">Parent topics</option>
             <option value="cluster">Global hierarchical clustering</option>
             <option value="metric">Topic metric (high to low)</option>
           </select>
@@ -286,15 +405,23 @@ export function Heatmap({ data }: { data: Data }) {
           </details>
         </div>
       </div>
+      {showParents && (
+        <ul className="position-legend" aria-label="Parent topic colors">
+          {PARENT_TOPICS.map(({ label }, index) => parentIds.includes(index) && (
+            <li key={label}><span aria-hidden="true" style={{ background: d3.schemeDark2[index] }} />{label}</li>
+          ))}
+        </ul>
+      )}
       <div className="heatmap">
         <canvas
           ref={canvasRef}
           role="img"
-          aria-label="Interactive heatmap with topic labels, groups and means"
+          aria-label="Heatmap. Drag to select cells. Hold Command or Ctrl to add to the selection. Click a selected cell to open selected sentences."
         />
         <div ref={tipRef} className="tooltip" />
       </div>
       {selectedCell && <CellDetails data={data} cell={selectedCell} onClose={() => setSelectedCell(null)} />}
+      {selectedCells && <SelectionDetails data={data} cells={selectedCells} onClose={() => setSelectedCells(null)} />}
     </>
   )
 }
