@@ -1,9 +1,9 @@
-// Topic labels and parent colors beside each row of probabilities.
+// Topic labels beside each row of probabilities.
 import * as d3 from 'd3'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { drawCanvas } from './canvas'
 import { CellDetails, type Cell } from './cell_details'
-import { color, prob_format, parentColor, type Data } from './load_data'
+import { color, prob_format, type Data } from './load_data'
 
 const LEFT = 255
 const TOP = 28 // Leave room for group titles above the first row.
@@ -11,7 +11,7 @@ const RIGHT = 70
 const ROW = 16
 const GAP = 6
 
-// Pixel offsets of consecutive items, with an extra gap wherever the block (group/parent) changes.
+// Pixel offsets with an extra gap at each group or cluster boundary.
 function offsets(items: number[], size: number, block: (item: number) => number) {
   let shift = 0
   return items.map((item, i) => {
@@ -49,7 +49,7 @@ export function Heatmap({ data }: { data: Data }) {
   }, [data, responseOrder, selectedGroups])
   
   const x = offsets(columns, CELL, (response) => data.responses[response].group)
-  const y = offsets(rows, ROW, (topic) => showClusters ? data.topics[topic].parent : 0)
+  const y = offsets(rows, ROW, (topic) => showClusters ? data.topic_cluster_ids[topic] : 0)
   const plotWidth = (x.at(-1) ?? -CELL) + CELL
   const plotHeight = (y.at(-1) ?? -ROW) + ROW
 
@@ -84,9 +84,9 @@ export function Heatmap({ data }: { data: Data }) {
         const rowY = TOP + y[i]
         context.fillStyle = '#212529'
         context.fillText(data.topics[topic].label, LEFT - 12, rowY + ROW / 2)
-        
+
         if (showClusters) {
-          context.fillStyle = parentColor(data.topics[topic].parent)
+          context.fillStyle = d3.schemeDark2[data.topic_cluster_ids[topic]]
           context.fillRect(LEFT - 8, rowY, 4, ROW - 1)
         }
 
@@ -238,7 +238,7 @@ export function Heatmap({ data }: { data: Data }) {
             onChange={(event) => setTopicOrder(event.currentTarget.value)}
           >
             <option value="id">Topic ID</option>
-            <option value="cluster">Hierarchical clustering</option>
+            <option value="cluster">Global hierarchical clustering</option>
             <option value="metric">Topic metric (high to low)</option>
           </select>
         </label>
@@ -249,9 +249,9 @@ export function Heatmap({ data }: { data: Data }) {
             value={data.clustered_response_indices ? responseOrder : 'original'}
             onChange={(event) => setResponseOrder(event.currentTarget.value)}
           >
-            <option value="original">Original</option>
+            <option value="original">Response ID</option>
             <option value="cluster" disabled={!data.clustered_response_indices}>
-              {data.clustered_response_indices ? 'Clustered within group' : 'Clustered within group (unavailable)'}
+              {data.clustered_response_indices ? 'Hier. cluster within group' : 'Hier. cluster within group (unavailable)'}
             </option>
           </select>
         </label>
