@@ -82,7 +82,7 @@ body {
 
 .cell-dialog::backdrop { background: #0006; }
 
-.cell-dialog-flow { width: min(1040px, calc(100vw - 32px)); }
+.cell-dialog-wide { width: min(1040px, calc(100vw - 32px)); }
 .cell-dialog-content { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 20px; }
 .cell-dialog header { display: flex; justify-content: space-between; align-items: start; gap: 12px; }
 .cell-dialog h2 { margin: 0; font-size: 18px; }
@@ -153,6 +153,16 @@ body {
 
 .cell-topic-matches { margin: 0; padding: 0; list-style: none; font-size: 14px; }
 .cell-topic-matches li { border-top: 1px solid #e9ecef; padding: 10px 0; }
+.cell-matches-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+.cell-match-probability { color: #3479b4; font-variant-numeric: tabular-nums; }
+.cell-match-groups { overflow-x: auto; border: 1px solid #dce3e9; border-radius: 8px; }
+.cell-match-groups table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.cell-match-groups th,
+.cell-match-groups td { min-width: 180px; padding: 10px 12px; text-align: left; vertical-align: top; }
+.cell-match-groups th { background: #eef5fc; overflow-wrap: anywhere; }
+.cell-match-groups td + td,
+.cell-match-groups th + th { border-left: 1px solid #dce3e9; }
+.cell-match-groups li:first-child { border-top: 0; padding-top: 0; }
 
 .topic-coverage p { color: #526578; }
 .topic-coverage ul { display: grid; gap: 4px; margin: 10px 0 0; padding: 0; list-style: none; }

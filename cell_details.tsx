@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { color, type Data, type SentencePrediction } from './load_data'
+import { TopicFlow } from './topic_flow'
+import { SentenceTooltip, type SentenceHover } from './sentence_tooltip'
 
 export type Cell = { topicIndex: number; responseIndex: number }
 
@@ -8,8 +10,11 @@ const formatProbability = new Intl.NumberFormat('en', { maximumSignificantDigits
 export function CellDetails({ data, cell, onClose }: { data: Data; cell: Cell; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [view, setView] = useState<'cell' | 'response' | 'topic'>('cell')
-  const [responseDisplay, setResponseDisplay] = useState<'text' | 'heatmap' | 'coverage'>('text')
+  const [responseDisplay, setResponseDisplay] = useState<'text' | 'heatmap' | 'coverage' | 'flow'>('text')
   const [coverageTopic, setCoverageTopic] = useState<number | null>(null)
+  const [matchDisplay, setMatchDisplay] = useState<'list' | 'groups'>('list')
+  const wideDialog = (view === 'response' && responseDisplay === 'flow') ||
+    (view === 'topic' && matchDisplay === 'groups')
   const { topicIndex, responseIndex } = cell
   const topic = data.topics[topicIndex]
   const response = data.responses[responseIndex]
@@ -23,7 +28,7 @@ export function CellDetails({ data, cell, onClose }: { data: Data; cell: Cell; o
   return (
     <dialog
       ref={dialog}
-      className="cell-dialog"
+      className={wideDialog ? 'cell-dialog cell-dialog-wide' : 'cell-dialog'}
       aria-labelledby="cell-dialog-title"
       onClose={onClose}
       onClick={(event) => {
@@ -62,12 +67,13 @@ export function CellDetails({ data, cell, onClose }: { data: Data; cell: Cell; o
                 value={responseDisplay}
                 onChange={(event) => {
                   const display = event.currentTarget.value
-                  if (display === 'text' || display === 'heatmap' || display === 'coverage') setResponseDisplay(display)
+                  if (display === 'text' || display === 'heatmap' || display === 'coverage' || display === 'flow') setResponseDisplay(display)
                 }}
               >
                 <option value="text">Text</option>
                 <option value="heatmap" disabled={!response.predictions?.length}>Text heatmap</option>
                 <option value="coverage">Topic coverage</option>
+                <option value="flow" disabled={!response.predictions?.length}>Topic flow</option>
               </select>
             </label>
             {responseDisplay === 'coverage' ? (
@@ -79,6 +85,8 @@ export function CellDetails({ data, cell, onClose }: { data: Data; cell: Cell; o
                   setView('topic')
                 }}
               />
+            ) : responseDisplay === 'flow' ? (
+              <TopicFlow data={data} response={response} />
             ) : <p className="cell-response-text">
               {response.predictions && response.predictions.length > 0 ? (
                 <ResponseTextHeatmap
@@ -96,8 +104,19 @@ export function CellDetails({ data, cell, onClose }: { data: Data; cell: Cell; o
         )}
         {view === 'topic' && (
           <>
-            <h3>Matching responses</h3>
-            <TopicMatches data={data} topicIndex={coverageTopic ?? topicIndex} />
+            <div className="cell-matches-toolbar">
+              <h3>Matching responses</h3>
+              <label className="cell-response-display">
+                <span>Display</span>
+                <select value={matchDisplay} onChange={(event) => {
+                  setMatchDisplay(event.currentTarget.value === 'groups' ? 'groups' : 'list')
+                }}>
+                  <option value="list">List view</option>
+                  <option value="groups">Key groups</option>
+                </select>
+              </label>
+            </div>
+            <TopicMatches data={data} topicIndex={coverageTopic ?? topicIndex} grouped={matchDisplay === 'groups'} />
             <footer>
               <button type="button" onClick={() => {
                 setView(coverageTopic === null ? 'cell' : 'response')
@@ -119,7 +138,7 @@ function ResponseTextHeatmap({ text, predictions, topics, selectedTopic, selecte
   selectedProbability: number
   showHeatmap: boolean
 }) {
-  const [hover, setHover] = useState<{ prediction: SentencePrediction; x: number; y: number } | null>(null)
+  const [hover, setHover] = useState<SentenceHover | null>(null)
   const selected = predictions.find(({ topic, probability }) =>
     topic === selectedTopic && probability === selectedProbability)
   if (!showHeatmap) {
@@ -162,31 +181,7 @@ function ResponseTextHeatmap({ text, predictions, topics, selectedTopic, selecte
         )
       })}
       {text.slice(predictions.at(-1)?.end ?? 0)}
-      {hover && (
-        <span
-          id="sentence-probability-tooltip"
-          className="sentence-probability-tooltip"
-          role="tooltip"
-          style={{
-            left: `clamp(8px, ${hover.x + 12}px, 100vw - var(--tooltip-width) - 8px)`,
-            top: hover.y + (hover.y > window.innerHeight - 140 ? -12 : 16),
-            transform: hover.y > window.innerHeight - 140 ? 'translateY(-100%)' : undefined,
-          }}
-        >
-          <strong>{topics.find((topic) => topic.id === hover.prediction.topic)?.label ?? 'Unassigned'}</strong>
-          {hover.prediction.topic !== -1 && (
-            <>
-              <span className="sentence-tooltip-value">
-                <span>Probability</span>
-                <span>{hover.prediction.probability}</span>
-              </span>
-              <span className="sentence-tooltip-track" aria-hidden="true">
-                <span style={{ width: `${hover.prediction.probability * 100}%`, backgroundColor: color(hover.prediction.probability) }} />
-              </span>
-            </>
-          )}
-        </span>
-      )}
+      {hover && <SentenceTooltip hover={hover} topics={topics} />}
     </>
   )
 }
@@ -248,7 +243,7 @@ function TopicCoverage({ data, cell, onOpenTopic }: { data: Data; cell: Cell; on
   )
 }
 
-function TopicMatches({ data, topicIndex }: { data: Data; topicIndex: number }) {
+function TopicMatches({ data, topicIndex, grouped }: { data: Data; topicIndex: number; grouped: boolean }) {
   const matches = data.values[topicIndex]
     .map((value, index) => ({ value, index, sentence: data.sentences?.[topicIndex][index] }))
     .filter(({ value, sentence }) => value > 0 || sentence)
@@ -256,14 +251,32 @@ function TopicMatches({ data, topicIndex }: { data: Data; topicIndex: number }) 
 
   if (matches.length === 0) return <p>No matching responses for this topic.</p>
 
-  return (
+  const renderMatches = (items: typeof matches) => (
     <ul className="cell-topic-matches">
-      {matches.map(({ value, index, sentence }) => (
+      {items.map(({ value, index, sentence }) => (
         <li key={data.responses[index].id}>
-          <strong>{data.responses[index].id}</strong> · {formatProbability.format(value)}
+          <strong>{data.responses[index].id}</strong>{' '}
+          <span className="cell-match-probability">p = {formatProbability.format(value)}</span>
           {sentence && <p>{sentence}</p>}
         </li>
       ))}
     </ul>
+  )
+  if (!grouped) return renderMatches(matches)
+
+  return (
+    <div className="cell-match-groups" tabIndex={0} role="region" aria-label="Matching responses by key group">
+      <table aria-label="Matching responses by key group">
+        <thead>
+          <tr>{data.key_groups.map((key) => <th key={key} scope="col">{key}</th>)}</tr>
+        </thead>
+        <tbody>
+          <tr>{data.key_groups.map((key, group) => {
+            const items = matches.filter(({ index }) => data.responses[index].group === group)
+            return <td key={key}>{items.length ? renderMatches(items) : <p>No matches</p>}</td>
+          })}</tr>
+        </tbody>
+      </table>
+    </div>
   )
 }
