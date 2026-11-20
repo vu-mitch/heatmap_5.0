@@ -163,6 +163,23 @@ body {
 .cell-match-groups td + td,
 .cell-match-groups th + th { border-left: 1px solid #dce3e9; }
 .cell-match-groups li:first-child { border-top: 0; padding-top: 0; }
+.cell-selection-dialog .cell-dialog-content { padding: 24px; }
+.cell-selection-dialog .cell-matches-toolbar { padding-bottom: 12px; border-bottom: 1px solid #e1e8ef; }
+.cell-selection-topic { min-width: 0; }
+.cell-selection-topic h4 {
+  margin: 0;
+  padding: 9px 12px;
+  border-radius: 5px;
+  background: #edf4fc;
+  color: #254968;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.cell-selection-topic .cell-topic-matches li { padding: 13px 12px; }
+.cell-selection-topic .cell-topic-matches li:first-child { border-top: 0; }
+.cell-selection-topic .cell-match-meta { display: flex; align-items: baseline; gap: 10px; font-size: 13px; }
+.cell-selection-topic p { line-height: 1.65; }
+.cell-match-groups .cell-selection-topic + .cell-selection-topic { margin-top: 12px; }
 
 .topic-coverage p { color: #526578; }
 .topic-coverage ul { display: grid; gap: 4px; margin: 10px 0 0; padding: 0; list-style: none; }

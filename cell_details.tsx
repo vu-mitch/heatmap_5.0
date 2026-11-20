@@ -104,18 +104,7 @@ export function CellDetails({ data, cell, onClose }: { data: Data; cell: Cell; o
         )}
         {view === 'topic' && (
           <>
-            <div className="cell-matches-toolbar">
-              <h3>Matching responses</h3>
-              <label className="cell-response-display">
-                <span>Display</span>
-                <select value={matchDisplay} onChange={(event) => {
-                  setMatchDisplay(event.currentTarget.value === 'groups' ? 'groups' : 'list')
-                }}>
-                  <option value="list">List view</option>
-                  <option value="groups">Key groups</option>
-                </select>
-              </label>
-            </div>
+            <MatchesToolbar title="Matching responses" display={matchDisplay} onChange={setMatchDisplay} />
             <TopicMatches data={data} topicIndex={coverageTopic ?? topicIndex} grouped={matchDisplay === 'groups'} />
             <footer>
               <button type="button" onClick={() => {
@@ -243,26 +232,108 @@ function TopicCoverage({ data, cell, onOpenTopic }: { data: Data; cell: Cell; on
   )
 }
 
+type MatchDisplay = 'list' | 'groups'
+
+function MatchesToolbar({ title, display, onChange }: {
+  title: string; display: MatchDisplay; onChange: (value: MatchDisplay) => void
+}) {
+  return (
+    <div className="cell-matches-toolbar">
+      <h3>{title}</h3>
+      <label className="cell-response-display">
+        <span>Display</span>
+        <select value={display} onChange={(event) => onChange(event.currentTarget.value === 'groups' ? 'groups' : 'list')}>
+          <option value="list">List view</option>
+          <option value="groups">Key groups</option>
+        </select>
+      </label>
+    </div>
+  )
+}
+
+export function SelectionDetails({ data, cells, onClose }: { data: Data; cells: Cell[]; onClose: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  const [display, setDisplay] = useState<MatchDisplay>('list')
+  const matches = cells
+    .map((cell) => sentenceMatch(data, cell))
+    .filter(({ sentence }) => Boolean(sentence))
+
+  useEffect(() => {
+    dialog.current?.showModal()
+  }, [])
+
+  return (
+    <dialog ref={dialog} className={`cell-dialog cell-selection-dialog${display === 'groups' ? ' cell-dialog-wide' : ''}`}
+      aria-labelledby="selection-dialog-title" onClose={onClose}
+      onClick={(event) => {
+        if (event.target === event.currentTarget) event.currentTarget.close()
+      }}>
+      <div className="cell-dialog-content">
+        <header>
+          <h2 id="selection-dialog-title">Heatmap selection</h2>
+          <button type="button" className="cell-dialog-close" aria-label="Close" onClick={() => dialog.current?.close()}>×</button>
+        </header>
+        <MatchesToolbar title={`Selected sentences (${matches.length})`} display={display} onChange={setDisplay} />
+        {matches.length ? <MatchResults data={data} matches={matches} grouped={display === 'groups'} showTopics />
+          : <p>No matching sentences in the selected cells.</p>}
+      </div>
+    </dialog>
+  )
+}
+
+function sentenceMatch(data: Data, { topicIndex, responseIndex }: Cell) {
+  return {
+    topicIndex,
+    index: responseIndex,
+    value: data.values[topicIndex][responseIndex],
+    sentence: data.sentences?.[topicIndex][responseIndex],
+  }
+}
+
 function TopicMatches({ data, topicIndex, grouped }: { data: Data; topicIndex: number; grouped: boolean }) {
-  const matches = data.values[topicIndex]
-    .map((value, index) => ({ value, index, sentence: data.sentences?.[topicIndex][index] }))
+  const matches = data.responses
+    .map((_, responseIndex) => sentenceMatch(data, { topicIndex, responseIndex }))
     .filter(({ value, sentence }) => value > 0 || sentence)
-    .sort((a, b) => b.value - a.value)
 
   if (matches.length === 0) return <p>No matching responses for this topic.</p>
+  return <MatchResults data={data} matches={matches} grouped={grouped} />
+}
 
-  const renderMatches = (items: typeof matches) => (
+function MatchResults({ data, matches, grouped, showTopics = false }: {
+  data: Data; matches: ReturnType<typeof sentenceMatch>[]; grouped: boolean; showTopics?: boolean
+}) {
+  const ordered = [...matches].sort((a, b) => b.value - a.value)
+
+  const renderList = (items: typeof matches) => (
     <ul className="cell-topic-matches">
-      {items.map(({ value, index, sentence }) => (
-        <li key={data.responses[index].id}>
-          <strong>{data.responses[index].id}</strong>{' '}
-          <span className="cell-match-probability">p = {formatProbability.format(value)}</span>
-          {sentence && <p>{sentence}</p>}
+      {items.map(({ value, index, sentence, topicIndex }) => (
+        <li key={`${topicIndex}-${data.responses[index].id}`}>
+          <div className="cell-match-meta">
+            <strong>{data.responses[index].id}</strong>{' '}
+            <span className="cell-match-probability">p = {formatProbability.format(value)}</span>
+          </div>
+          {sentence && <p>{showTopics ? sentence.split(/\*\*([^*]+)\*\*/g).map((part, index) =>
+            index % 2 ? <strong key={index}>{part}</strong> : part) : sentence}</p>}
         </li>
       ))}
     </ul>
   )
-  if (!grouped) return renderMatches(matches)
+  const renderMatches = (items: typeof matches) => {
+    if (!showTopics) return renderList(items)
+    const byTopic = new Map<number, typeof matches>()
+    for (const match of items) {
+      const topicMatches = byTopic.get(match.topicIndex) ?? []
+      topicMatches.push(match)
+      byTopic.set(match.topicIndex, topicMatches)
+    }
+    return [...byTopic].map(([topicIndex, topicMatches]) => (
+      <section key={topicIndex} className="cell-selection-topic">
+        <h4>{data.topics[topicIndex].label}</h4>
+        {renderList(topicMatches)}
+      </section>
+    ))
+  }
+  if (!grouped) return renderMatches(ordered)
 
   return (
     <div className="cell-match-groups" tabIndex={0} role="region" aria-label="Matching responses by key group">
@@ -272,7 +343,7 @@ function TopicMatches({ data, topicIndex, grouped }: { data: Data; topicIndex: n
         </thead>
         <tbody>
           <tr>{data.key_groups.map((key, group) => {
-            const items = matches.filter(({ index }) => data.responses[index].group === group)
+            const items = ordered.filter(({ index }) => data.responses[index].group === group)
             return <td key={key}>{items.length ? renderMatches(items) : <p>No matches</p>}</td>
           })}</tr>
         </tbody>
