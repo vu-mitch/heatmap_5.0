@@ -6,10 +6,18 @@ from typing import Any
 
 import numpy as np
 from fastapi import FastAPI
-from scipy.cluster.hierarchy import leaves_list, linkage
+from scipy.cluster.hierarchy import cut_tree, leaves_list, linkage
 from scipy.spatial.distance import pdist
 
-DATA_FILE = Path(__file__).parent /"data" / "data.json"
+DATA_FILE = Path(__file__).parent / "data" / "processed_data.json"
+TOPIC_CLUSTER_COUNT = 6
+
+
+def correlation_linkage(profiles: np.ndarray) -> np.ndarray:
+    distances = pdist(profiles, metric="correlation")
+    # Constant profiles have undefined correlation. Treat them as uncorrelated.
+    distances = np.clip(np.nan_to_num(distances, nan=1.0), 0.0, 2.0)
+    return linkage(distances, method="complete")
 
 
 def hierarchiccal_clustering(group_ids: Iterable[int], profiles: np.ndarray) -> list[int]:
@@ -24,10 +32,7 @@ def hierarchiccal_clustering(group_ids: Iterable[int], profiles: np.ndarray) -> 
             order.extend(indices)
             continue
 
-        distances = pdist(profiles[indices], metric="correlation")
-        # Constant profiles have undefined correlation. Treat them as uncorrelated.
-        distances = np.clip(np.nan_to_num(distances, nan=1.0), 0.0, 2.0)
-        tree = linkage(distances, method="complete")
+        tree = correlation_linkage(profiles[indices])
         order.extend(indices[leaf] for leaf in leaves_list(tree))
     return order
 
@@ -40,9 +45,15 @@ def load_data() -> dict[str, Any]:
     topics = data["topics"]
     responses = data["responses"]
     values = np.asarray(data["values"], dtype=float).reshape(len(topics), len(responses))
-    # compares topics by their probability profiles across all responses 
-    # clusters topics within each existing parent topic group
-    data["clustered_topic_indices"] = hierarchiccal_clustering((topic["parent"] for topic in topics), values)
+    # Cluster all topics together by their probability profiles across responses.
+    if len(topics) > 1:
+        topic_tree = correlation_linkage(values)
+        cluster_count = min(TOPIC_CLUSTER_COUNT, len(topics))
+        data["clustered_topic_indices"] = leaves_list(topic_tree).tolist()
+        data["topic_cluster_ids"] = cut_tree(topic_tree, n_clusters=cluster_count)[:, 0].tolist()
+    else:
+        data["clustered_topic_indices"] = list(range(len(topics)))
+        data["topic_cluster_ids"] = [0] * len(topics)
     # compares responses by their probability profiles across all topics
     # uses values.T so row are probability profiles of responses across all topics
     data["clustered_response_indices"] = hierarchiccal_clustering((response["group"] for response in responses), values.T)

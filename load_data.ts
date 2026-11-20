@@ -1,7 +1,8 @@
 import * as d3 from 'd3'
 
-export type Topic = { id: number; label: string; parent: number }
-export type Response = { id: string; group: number ; response: string}
+export type Topic = { id: number; label: string }
+export type SentencePrediction = { start: number; end: number; topic: number; probability: number }
+export type Response = { id: string; group: number; response: string; predictions?: SentencePrediction[] }
 export type Data = {
   topics: Topic[]
   responses: Response[]
@@ -9,6 +10,7 @@ export type Data = {
   values: number[][]
   sentences?: (string | null)[][]
   clustered_topic_indices: number[]
+  topic_cluster_ids: number[]
   clustered_response_indices?: number[]
 }
 
@@ -22,6 +24,5 @@ export function loadData(): Promise<Data> {
 }
 
 export const color = d3.scaleSequential(d3.interpolateBlues).domain([0, 1])
-export const parentColor = (parent: number) => d3.schemeDark2[parent % 8]
 
 export const prob_format = d3.format('.2f')
