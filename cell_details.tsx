@@ -8,7 +8,8 @@ const formatProbability = new Intl.NumberFormat('en', { maximumSignificantDigits
 export function CellDetails({ data, cell, onClose }: { data: Data; cell: Cell; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [view, setView] = useState<'cell' | 'response' | 'topic'>('cell')
-  const [responseDisplay, setResponseDisplay] = useState<'text' | 'heatmap'>('text')
+  const [responseDisplay, setResponseDisplay] = useState<'text' | 'heatmap' | 'coverage'>('text')
+  const [coverageTopic, setCoverageTopic] = useState<number | null>(null)
   const { topicIndex, responseIndex } = cell
   const topic = data.topics[topicIndex]
   const response = data.responses[responseIndex]
@@ -32,7 +33,7 @@ export function CellDetails({ data, cell, onClose }: { data: Data; cell: Cell; o
       <div className="cell-dialog-content">
         <header>
           <h2 id="cell-dialog-title">
-            {view === 'topic' ? topic.label : `${response.id} × ${topic.label}`}
+            {view === 'topic' ? data.topics[coverageTopic ?? topicIndex].label : `${response.id} × ${topic.label}`}
           </h2>
           <button type="button" className="cell-dialog-close" aria-label="Close" onClick={() => dialog.current?.close()}>×</button>
         </header>
@@ -59,14 +60,26 @@ export function CellDetails({ data, cell, onClose }: { data: Data; cell: Cell; o
               <span>Display</span>
               <select
                 value={responseDisplay}
-                onChange={(event) => setResponseDisplay(event.currentTarget.value === 'heatmap' ? 'heatmap' : 'text')}
-                disabled={!response.predictions?.length}
+                onChange={(event) => {
+                  const display = event.currentTarget.value
+                  if (display === 'text' || display === 'heatmap' || display === 'coverage') setResponseDisplay(display)
+                }}
               >
                 <option value="text">Text</option>
-                <option value="heatmap">Text heatmap</option>
+                <option value="heatmap" disabled={!response.predictions?.length}>Text heatmap</option>
+                <option value="coverage">Topic coverage</option>
               </select>
             </label>
-            <p className="cell-response-text">
+            {responseDisplay === 'coverage' ? (
+              <TopicCoverage
+                data={data}
+                cell={cell}
+                onOpenTopic={(index) => {
+                  setCoverageTopic(index)
+                  setView('topic')
+                }}
+              />
+            ) : <p className="cell-response-text">
               {response.predictions && response.predictions.length > 0 ? (
                 <ResponseTextHeatmap
                   text={response.response}
@@ -77,15 +90,20 @@ export function CellDetails({ data, cell, onClose }: { data: Data; cell: Cell; o
                   showHeatmap={responseDisplay === 'heatmap'}
                 />
               ) : <HighlightedResponse text={response.response} sentence={sentence} />}
-            </p>
+            </p>}
             <footer><button type="button" onClick={() => setView('cell')}>Back to cell</button></footer>
           </>
         )}
         {view === 'topic' && (
           <>
             <h3>Matching responses</h3>
-            <TopicMatches data={data} topicIndex={topicIndex} />
-            <footer><button type="button" onClick={() => setView('cell')}>Back to cell</button></footer>
+            <TopicMatches data={data} topicIndex={coverageTopic ?? topicIndex} />
+            <footer>
+              <button type="button" onClick={() => {
+                setView(coverageTopic === null ? 'cell' : 'response')
+                setCoverageTopic(null)
+              }}>{coverageTopic === null ? 'Back to cell' : 'Back to topic coverage'}</button>
+            </footer>
           </>
         )}
       </div>
@@ -189,6 +207,44 @@ function HighlightedResponse({ text, sentence }: { text: string; sentence?: stri
       <mark className="cell-response-highlight">{match[0]}</mark>
       {text.slice(match.index + match[0].length)}
     </>
+  )
+}
+
+function TopicCoverage({ data, cell, onOpenTopic }: { data: Data; cell: Cell; onOpenTopic: (index: number) => void }) {
+  const group = data.responses[cell.responseIndex].group
+  const groupResponses = data.responses.flatMap((response, index) => response.group === group ? [index] : [])
+  const topics = data.topics
+    .map((topic, index) => ({ topic, index, probability: data.values[index][cell.responseIndex] }))
+    .filter(({ index, probability }) => probability > 0 || index === cell.topicIndex)
+    .sort((a, b) => b.probability - a.probability)
+
+  return (
+    <section className="topic-coverage" aria-labelledby="topic-coverage-title">
+      <h3 id="topic-coverage-title">Which topics does the response cover?</h3>
+      <p>Ticks show the mean for {data.key_groups[group]}. Select a topic to open it.</p>
+      <ul>
+        {topics.map(({ topic, index, probability }) => {
+          const mean = groupResponses.reduce((sum, response) => sum + data.values[index][response], 0) / groupResponses.length
+          return (
+            <li key={topic.id}>
+              <button
+                type="button"
+                className={index === cell.topicIndex ? 'topic-coverage-selected' : undefined}
+                onClick={() => onOpenTopic(index)}
+                aria-label={`${topic.label}, probability ${probability.toFixed(2)}, group mean ${mean.toFixed(2)}`}
+              >
+                <span className="topic-coverage-label">{topic.label}</span>
+                <span className="topic-coverage-track" aria-hidden="true">
+                  <span className="topic-coverage-fill" style={{ width: `${probability * 100}%` }} />
+                  <span className="topic-coverage-mean" style={{ left: `${mean * 100}%` }} />
+                </span>
+                <span className="topic-coverage-value">{probability.toFixed(2)}</span>
+              </button>
+            </li>
+          )
+        })}
+      </ul>
+    </section>
   )
 }
 
