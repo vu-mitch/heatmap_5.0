@@ -249,8 +249,8 @@ function MatchesToolbar({ title, display, onChange, onPosition }: {
           if (value === 'position') onPosition?.()
           else onChange(value === 'groups' ? 'groups' : 'list')
         }}>
-          <option value="list">List view</option>
-          <option value="groups">Key groups</option>
+          {!onPosition && <option value="list">List view</option>}
+          <option value="groups">Table view</option>
           {onPosition && <option value="position">Positional diagram</option>}
         </select>
       </label>
@@ -260,7 +260,8 @@ function MatchesToolbar({ title, display, onChange, onPosition }: {
 
 export function SelectionDetails({ data, cells, onClose }: { data: Data; cells: Cell[]; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null)
-  const [display, setDisplay] = useState<SelectionDisplay>('list')
+  const [display, setDisplay] = useState<'groups' | 'position'>('groups')
+  const selectedGroups = new Set(cells.map(({ responseIndex }) => data.responses[responseIndex].group))
   const matches = cells
     .map((cell) => sentenceMatch(data, cell))
     .filter(({ sentence }) => Boolean(sentence))
@@ -270,7 +271,7 @@ export function SelectionDetails({ data, cells, onClose }: { data: Data; cells: 
   }, [])
 
   return (
-    <dialog ref={dialog} className={`cell-dialog cell-selection-dialog${display !== 'list' ? ' cell-dialog-wide' : ''}`}
+    <dialog ref={dialog} className="cell-dialog cell-selection-dialog cell-dialog-wide"
       aria-labelledby="selection-dialog-title" onClose={onClose}
       onClick={(event) => {
         if (event.target === event.currentTarget) event.currentTarget.close()
@@ -281,9 +282,9 @@ export function SelectionDetails({ data, cells, onClose }: { data: Data; cells: 
           <button type="button" className="cell-dialog-close" aria-label="Close" onClick={() => dialog.current?.close()}>×</button>
         </header>
         <MatchesToolbar title={display === 'position' ? 'Response comparison' : `Selected sentences (${matches.length})`}
-          display={display} onChange={setDisplay} onPosition={() => setDisplay('position')} />
+          display={display} onChange={() => setDisplay('groups')} onPosition={() => setDisplay('position')} />
         {display === 'position' ? <PositionalDiagram data={data} cells={cells} />
-          : matches.length ? <MatchResults data={data} matches={matches} grouped={display === 'groups'} showTopics />
+          : selectedGroups.size ? <MatchResults data={data} matches={matches} grouped showTopics selectedGroups={selectedGroups} />
           : <p>No matching sentences in the selected cells.</p>}
       </div>
     </dialog>
@@ -308,9 +309,11 @@ function TopicMatches({ data, topicIndex, grouped }: { data: Data; topicIndex: n
   return <MatchResults data={data} matches={matches} grouped={grouped} />
 }
 
-function MatchResults({ data, matches, grouped, showTopics = false }: {
+function MatchResults({ data, matches, grouped, showTopics = false, selectedGroups }: {
   data: Data; matches: ReturnType<typeof sentenceMatch>[]; grouped: boolean; showTopics?: boolean
+  selectedGroups?: ReadonlySet<number>
 }) {
+  const [hiddenGroups, setHiddenGroups] = useState<number[]>([])
   const ordered = [...matches].sort((a, b) => b.value - a.value)
 
   const renderList = (items: typeof matches) => (
@@ -344,19 +347,44 @@ function MatchResults({ data, matches, grouped, showTopics = false }: {
   }
   if (!grouped) return renderMatches(ordered)
 
+  const availableGroups = data.key_groups
+    .map((key, group) => ({ key, group }))
+    .filter(({ group }) => !selectedGroups || selectedGroups.has(group))
+  const groups = availableGroups.filter(({ group }) => !hiddenGroups.includes(group))
+
   return (
-    <div className="cell-match-groups" tabIndex={0} role="region" aria-label="Matching responses by key group">
+    <>
+      <details className="cell-match-filter">
+        <summary>Filter <span>{groups.length} of {availableGroups.length} columns</span></summary>
+        <div className="cell-match-filter-options" role="group" aria-label="Key group columns">
+          {availableGroups.map(({ key, group }) => (
+            <label key={key}>
+              <input type="checkbox" checked={!hiddenGroups.includes(group)} onChange={(event) => {
+                const checked = event.currentTarget.checked
+                setHiddenGroups((current) => checked
+                  ? current.filter((index) => index !== group)
+                  : [...current, group])
+              }} />
+              {key}
+            </label>
+          ))}
+        </div>
+      </details>
+      {groups.length === 0 ? <p>Select a key group to show its column.</p> : (
+      <div className="cell-match-groups" tabIndex={0} role="region" aria-label="Matching responses by key group">
       <table aria-label="Matching responses by key group">
         <thead>
-          <tr>{data.key_groups.map((key) => <th key={key} scope="col">{key}</th>)}</tr>
+          <tr>{groups.map(({ key }) => <th key={key} scope="col">{key}</th>)}</tr>
         </thead>
         <tbody>
-          <tr>{data.key_groups.map((key, group) => {
+          <tr>{groups.map(({ key, group }) => {
             const items = ordered.filter(({ index }) => data.responses[index].group === group)
             return <td key={key}>{items.length ? renderMatches(items) : <p>No matches</p>}</td>
           })}</tr>
         </tbody>
       </table>
-    </div>
+      </div>
+      )}
+    </>
   )
 }
