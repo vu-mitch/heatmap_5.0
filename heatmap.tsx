@@ -1,3 +1,4 @@
+import { PARENT_TOPICS, parentTopicIndex } from './parent_topics'
 // Topic labels beside each row of probabilities.
 import * as d3 from 'd3'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -11,16 +12,6 @@ const TOP = 28 // Leave room for group titles above the first row.
 const RIGHT = 70
 const ROW = 16
 const GAP = 6
-const PARENT_TOPICS = [
-  { label: 'What language models are', ids: [10, 14, 16, 17, 24, 26, 28] },
-  { label: 'Model families, architectures, and evolution', ids: [0, 1, 2, 9, 15, 25, 32] },
-  { label: 'Training and learning language patterns', ids: [3, 5, 8, 30] },
-  { label: 'Sequence prediction and text generation', ids: [6, 7, 12, 13, 23] },
-  { label: 'Language processing tasks and applications', ids: [11, 18, 19, 20, 21, 22, 27, 29, 33, 34] },
-  { label: 'Writing assistance and conversation', ids: [4, 31, 35] },
-  { label: 'Uncategorized', ids: [] },
-]
-const parentByTopicId = new Map(PARENT_TOPICS.flatMap(({ ids }, parent) => ids.map((id) => [id, parent] as const)))
 
 // Pixel offsets with an extra gap at each group or cluster boundary.
 function offsets(items: number[], size: number, block: (item: number) => number) {
@@ -54,7 +45,7 @@ export function Heatmap({ data }: { data: Data }) {
   const showClusters = topicOrder === 'cluster'
   const showParents = topicOrder === 'parent'
   const parentIds = useMemo(() => data.topics.map(({ id }) =>
-    parentByTopicId.get(id) ?? PARENT_TOPICS.length - 1), [data.topics])
+    parentTopicIndex(id)), [data.topics])
   const rows = useMemo(() => {
     if (showClusters) return data.clustered_topic_indices
     const indices = data.topics.map((_, index) => index)

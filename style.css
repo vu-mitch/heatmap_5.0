@@ -27,17 +27,42 @@ body {
   padding: 6px 8px;
   border: 1px solid #ced4da;
   border-radius: 4px;
-  background: #fff;
+  background-color: #fff;
   color: inherit;
   font: inherit;
+  padding-right: 28px;
 }
 
 .prompt-groups details { position: relative; }
+select,
+.prompt-groups summary,
+.cell-match-filter summary {
+  --dropdown-arrow: conic-gradient(from -45deg at 50% 100%, #212529 90deg, transparent 0);
+  appearance: none;
+  background-image: var(--dropdown-arrow);
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+  background-size: 10px 5px;
+  padding-right: 28px;
+}
+.prompt-groups summary,
+.cell-match-filter summary { list-style: none; }
+.prompt-groups summary::-webkit-details-marker,
+.cell-match-filter summary::-webkit-details-marker { display: none; }
 .response-order-menu { width: 280px; max-width: 100%; }
 
 @supports (appearance: base-select) {
   .response-order-menu,
   .response-order-menu::picker(select) { appearance: base-select; }
+  select.response-order-menu { background-image: none; padding-right: 10px; }
+  .response-order-menu::picker-icon {
+    content: '';
+    align-self: center;
+    width: 10px;
+    height: 5px;
+    background: #212529;
+    clip-path: polygon(0 0, 100% 0, 50% 100%);
+  }
   .response-order-menu::picker(select) { border: 1px solid #ced4da; background: #fff; }
   .response-order-menu option { display: block; padding: 10px 12px; white-space: normal; }
   .response-order-menu option:hover,

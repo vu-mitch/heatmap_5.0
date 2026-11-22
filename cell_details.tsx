@@ -4,6 +4,7 @@ import { TopicFlow } from './topic_flow'
 import { SentenceTooltip, type SentenceHover } from './sentence_tooltip'
 import { PositionalDiagram } from './positional_diagram'
 import { TextHeatmaps } from './text_heatmaps'
+import { PARENT_TOPICS, parentTopicIndex, useParentTopics } from './parent_topics'
 
 export type Cell = { topicIndex: number; responseIndex: number }
 
@@ -320,6 +321,8 @@ function MatchResults({ data, matches, grouped, showTopics = false, selectedGrou
   selectedGroups?: ReadonlySet<number>
 }) {
   const [hiddenGroups, setHiddenGroups] = useState<number[]>([])
+  const [hiddenTopics, setHiddenTopics] = useState<number[]>([])
+  const parents = useParentTopics()
   const ordered = [...matches].sort((a, b) => b.value - a.value)
 
   const renderList = (items: typeof matches) => (
@@ -357,6 +360,12 @@ function MatchResults({ data, matches, grouped, showTopics = false, selectedGrou
     .map((key, group) => ({ key, group }))
     .filter(({ group }) => !selectedGroups || selectedGroups.has(group))
   const groups = availableGroups.filter(({ group }) => !hiddenGroups.includes(group))
+  const availableTopics = [...new Set(matches.map(({ topicIndex }) => topicIndex))]
+    .sort((a, b) => data.topics[a].label.localeCompare(data.topics[b].label))
+  const parentForTopic = (index: number) => parentTopicIndex(data.topics[index].id)
+  const availableParents = [...new Set(availableTopics.map(parentForTopic))].sort((a, b) => a - b)
+  const visibleMatches = ordered.filter(({ topicIndex }) =>
+    !hiddenTopics.includes(topicIndex) && !parents.hidden.has(parentForTopic(topicIndex)))
 
   return (
     <>
@@ -376,7 +385,43 @@ function MatchResults({ data, matches, grouped, showTopics = false, selectedGrou
           ))}
         </div>
       </details>
-      {groups.length === 0 ? <p>Select a key group to show its column.</p> : (
+      {showTopics && availableTopics.length > 0 && (
+        <details className="cell-match-filter">
+          <summary>Topic filter <span>{availableTopics.length - hiddenTopics.length} of {availableTopics.length} topics</span></summary>
+          <div className="cell-match-filter-options" role="group" aria-label="Topics to show">
+            {availableTopics.map((index) => (
+              <label key={index}>
+                <input type="checkbox" checked={!hiddenTopics.includes(index)} onChange={(event) => {
+                  const checked = event.currentTarget.checked
+                  setHiddenTopics((current) => checked
+                    ? current.filter((topic) => topic !== index)
+                    : [...current, index])
+                }} />
+                {data.topics[index].label}
+              </label>
+            ))}
+          </div>
+          <div className="cell-match-filter-options">
+            <button type="button" onClick={() => setHiddenTopics([])}>Select all topics</button>
+            <button type="button" onClick={() => setHiddenTopics(availableTopics)}>Clear topic selection</button>
+          </div>
+        </details>
+      )}
+      {showTopics && availableParents.length > 0 && (
+        <details className="cell-match-filter">
+          <summary>Parent topics <span>{availableParents.filter((parent) => !parents.hidden.has(parent)).length} of {availableParents.length} categories</span></summary>
+          <div className="cell-match-filter-options" role="group" aria-label="Parent topics to show">
+            {availableParents.map((parent) => (
+              <label key={parent}>
+                <input type="checkbox" checked={!parents.hidden.has(parent)} onChange={() => parents.toggle(parent)} />
+                {PARENT_TOPICS[parent].label}
+              </label>
+            ))}
+          </div>
+        </details>
+      )}
+      {groups.length === 0 ? <p>Select a key group to show its column.</p>
+        : availableTopics.length > 0 && !visibleMatches.length ? <p>No sentences match the topic filters.</p> : (
       <div className="cell-match-groups" tabIndex={0} role="region" aria-label="Matching responses by key group">
       <table aria-label="Matching responses by key group">
         <thead>
@@ -384,7 +429,7 @@ function MatchResults({ data, matches, grouped, showTopics = false, selectedGrou
         </thead>
         <tbody>
           <tr>{groups.map(({ key, group }) => {
-            const items = ordered.filter(({ index }) => data.responses[index].group === group)
+            const items = visibleMatches.filter(({ index }) => data.responses[index].group === group)
             return <td key={key}>{items.length ? renderMatches(items) : <p>No matches</p>}</td>
           })}</tr>
         </tbody>
