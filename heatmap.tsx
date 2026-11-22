@@ -2,6 +2,7 @@
 import * as d3 from 'd3'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { drawCanvas } from './canvas'
+import { orderResponses, ResponseOrderOptions, SortTopicSelect, usesSortTopic } from './response_order'
 import { CellDetails, SelectionDetails, type Cell } from './cell_details'
 import { color, prob_format, type Data } from './load_data'
 
@@ -47,6 +48,9 @@ export function Heatmap({ data }: { data: Data }) {
   const CELL = 8
   const [topicOrder, setTopicOrder] = useState('id')
   const [responseOrder, setResponseOrder] = useState('original')
+  const [selectedSortTopic, setSortTopic] = useState<number | null>(null)
+  const sortTopic = selectedSortTopic ?? 0
+  const highlightedSortTopic = usesSortTopic(responseOrder) ? sortTopic : selectedSortTopic
   const showClusters = topicOrder === 'cluster'
   const showParents = topicOrder === 'parent'
   const parentIds = useMemo(() => data.topics.map(({ id }) =>
@@ -61,9 +65,9 @@ export function Heatmap({ data }: { data: Data }) {
     const clusteredOrder = responseOrder === 'cluster'
       ? data.clustered_response_indices
       : undefined
-    const order = clusteredOrder ?? d3.sort(d3.range(data.responses.length), (index) => data.responses[index].group)
+    const order = clusteredOrder ?? orderResponses(data, d3.range(data.responses.length), responseOrder, sortTopic)
     return order.filter((index) => selectedGroups.length === 0 || selectedGroups.includes(data.responses[index].group))
-  }, [data, responseOrder, selectedGroups])
+  }, [data, responseOrder, selectedGroups, sortTopic])
   
   const x = offsets(columns, CELL, (response) => data.responses[response].group)
   const y = offsets(rows, ROW, (topic) => rowGroups?.[topic] ?? 0)
@@ -104,6 +108,7 @@ export function Heatmap({ data }: { data: Data }) {
       rows.forEach((topic, i) => {
         const rowY = TOP + y[i]
         context.fillStyle = '#212529'
+        context.font = topic === highlightedSortTopic ? '700 11px system-ui, sans-serif' : '11px system-ui, sans-serif'
         context.fillText(data.topics[topic].label, LEFT - 12, rowY + ROW / 2)
 
         if (rowGroups) {
@@ -125,6 +130,7 @@ export function Heatmap({ data }: { data: Data }) {
       })
       
       // group titles above the heatmap
+      context.font = '11px system-ui, sans-serif'
       context.textAlign = 'center'
       context.textBaseline = 'alphabetic'
       context.fillStyle = '#000'
@@ -197,9 +203,16 @@ export function Heatmap({ data }: { data: Data }) {
   }
 
   function startSelection(event: PointerEvent) {
-    if (event.button !== 0 || drag || !cellAt(event)) return
+    if (event.button !== 0 || drag) return
+    const position = pointerPosition(event)
+    if (position.px < 0 && position.py >= 0 && position.py < plotHeight) {
+      const row = indexAt(y, position.py)
+      if (position.py < y[row] + ROW - 1) setSortTopic(rows[row])
+      return
+    }
+    if (!cellAt(event)) return
     drag = {
-      pointerId: event.pointerId, start: pointerPosition(event), moved: false,
+      pointerId: event.pointerId, start: position, moved: false,
       additive: event.metaKey || event.ctrlKey,
     }
     canvas?.setPointerCapture(event.pointerId)
@@ -343,7 +356,7 @@ export function Heatmap({ data }: { data: Data }) {
     canvas.removeEventListener('lostpointercapture', cancelSelection)
   }
 
-  }, [data, rows, columns, x, y, CELL, plotWidth, plotHeight, rowGroups])
+  }, [data, rows, columns, x, y, CELL, plotWidth, plotHeight, rowGroups, highlightedSortTopic])
 
   return (
     <>
@@ -365,15 +378,19 @@ export function Heatmap({ data }: { data: Data }) {
           <span id="response-order-label">Response order</span>
           <select
             aria-labelledby="response-order-label"
-            value={data.clustered_response_indices ? responseOrder : 'original'}
+            className="response-order-menu"
+            value={responseOrder}
             onChange={(event) => setResponseOrder(event.currentTarget.value)}
           >
             <option value="original">Response ID</option>
             <option value="cluster" disabled={!data.clustered_response_indices}>
               {data.clustered_response_indices ? 'Hier. cluster within group' : 'Hier. cluster within group (unavailable)'}
             </option>
+            <ResponseOrderOptions hasPredictions={data.responses.some((response) => response.predictions?.length)} />
           </select>
         </label>
+        {usesSortTopic(responseOrder) && <SortTopicSelect value={sortTopic} onChange={setSortTopic}
+          topics={data.topics.map(({ label }, index) => ({ index, label }))} />}
         <div className="prompt-groups">
           <span id="prompt-groups-label">Prompt groups</span>
           <details>

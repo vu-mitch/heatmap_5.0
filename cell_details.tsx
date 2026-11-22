@@ -3,6 +3,7 @@ import { color, type Data, type SentencePrediction } from './load_data'
 import { TopicFlow } from './topic_flow'
 import { SentenceTooltip, type SentenceHover } from './sentence_tooltip'
 import { PositionalDiagram } from './positional_diagram'
+import { TextHeatmaps } from './text_heatmaps'
 
 export type Cell = { topicIndex: number; responseIndex: number }
 
@@ -105,7 +106,8 @@ export function CellDetails({ data, cell, onClose }: { data: Data; cell: Cell; o
         )}
         {view === 'topic' && (
           <>
-            <MatchesToolbar title="Matching responses" display={matchDisplay} onChange={setMatchDisplay} />
+            <MatchesToolbar title="Matching responses" display={matchDisplay}
+              onChange={(value) => setMatchDisplay(value === 'groups' ? 'groups' : 'list')} />
             <TopicMatches data={data} topicIndex={coverageTopic ?? topicIndex} grouped={matchDisplay === 'groups'} />
             <footer>
               <button type="button" onClick={() => {
@@ -234,10 +236,11 @@ function TopicCoverage({ data, cell, onOpenTopic }: { data: Data; cell: Cell; on
 }
 
 type MatchDisplay = 'list' | 'groups'
-type SelectionDisplay = MatchDisplay | 'position'
+type SelectionDisplay = 'groups' | 'position' | 'text-heatmaps'
 
-function MatchesToolbar({ title, display, onChange, onPosition }: {
-  title: string; display: SelectionDisplay; onChange: (value: MatchDisplay) => void; onPosition?: () => void
+function MatchesToolbar({ title, display, onChange, selection = false }: {
+  title: string; display: MatchDisplay | SelectionDisplay
+  onChange: (value: MatchDisplay | SelectionDisplay) => void; selection?: boolean
 }) {
   return (
     <div className="cell-matches-toolbar">
@@ -246,12 +249,12 @@ function MatchesToolbar({ title, display, onChange, onPosition }: {
         <span>Display</span>
         <select value={display} onChange={(event) => {
           const value = event.currentTarget.value
-          if (value === 'position') onPosition?.()
-          else onChange(value === 'groups' ? 'groups' : 'list')
+          if (value === 'position' || value === 'text-heatmaps' || value === 'groups' || value === 'list') onChange(value)
         }}>
-          {!onPosition && <option value="list">List view</option>}
+          {!selection && <option value="list">List view</option>}
           <option value="groups">Table view</option>
-          {onPosition && <option value="position">Positional diagram</option>}
+          {selection && <option value="position">Positional diagram</option>}
+          {selection && <option value="text-heatmaps">Text heatmaps</option>}
         </select>
       </label>
     </div>
@@ -260,7 +263,7 @@ function MatchesToolbar({ title, display, onChange, onPosition }: {
 
 export function SelectionDetails({ data, cells, onClose }: { data: Data; cells: Cell[]; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null)
-  const [display, setDisplay] = useState<'groups' | 'position'>('groups')
+  const [display, setDisplay] = useState<SelectionDisplay>('groups')
   const selectedGroups = new Set(cells.map(({ responseIndex }) => data.responses[responseIndex].group))
   const matches = cells
     .map((cell) => sentenceMatch(data, cell))
@@ -281,9 +284,12 @@ export function SelectionDetails({ data, cells, onClose }: { data: Data; cells: 
           <h2 id="selection-dialog-title">Heatmap selection</h2>
           <button type="button" className="cell-dialog-close" aria-label="Close" onClick={() => dialog.current?.close()}>×</button>
         </header>
-        <MatchesToolbar title={display === 'position' ? 'Response comparison' : `Selected sentences (${matches.length})`}
-          display={display} onChange={() => setDisplay('groups')} onPosition={() => setDisplay('position')} />
+        <MatchesToolbar title={display === 'groups' ? `Selected sentences (${matches.length})` : 'Response comparison'}
+          display={display} selection onChange={(value) => {
+            if (value !== 'list') setDisplay(value)
+          }} />
         {display === 'position' ? <PositionalDiagram data={data} cells={cells} />
+          : display === 'text-heatmaps' ? <TextHeatmaps data={data} cells={cells} />
           : selectedGroups.size ? <MatchResults data={data} matches={matches} grouped showTopics selectedGroups={selectedGroups} />
           : <p>No matching sentences in the selected cells.</p>}
       </div>
