@@ -6,7 +6,10 @@ import { SentenceTooltip, type SentenceHover } from './sentence_tooltip'
 import { topicColor } from './topic_colors'
 import { orderResponses, ResponseOrderOptions, SortTopicSelect, usesSortTopic } from './response_order'
 
-export function PositionalDiagram({ data, cells }: { data: Data; cells: Cell[] }) {
+export function PositionalDiagram({ data, cells, transition }: {
+  data: Data; cells: Cell[]
+  transition?: { responses: ReadonlyMap<number, ReadonlySet<number>>; topics: number[] }
+}) {
   const [scope, setScope] = useState('selected')
   const allTopics = scope === 'all'
   const chosenParentMode = scope === 'chosen-parents'
@@ -18,11 +21,11 @@ export function PositionalDiagram({ data, cells }: { data: Data; cells: Cell[] }
   const [[start, end], setRange] = useState<[number, number]>([0, 100])
   const [hover, setHover] = useState<SentenceHover | null>(null)
   const ticks = [0, 25, 50, 75, 100].filter((tick) => tick >= start && tick <= end)
-  const selectedTopics = new Set(cells.map(({ topicIndex }) => data.topics[topicIndex].id))
+  const selectedTopics = new Set(transition?.topics ?? cells.map(({ topicIndex }) => data.topics[topicIndex].id))
   const chosenParents = new Set([...selectedTopics].map(parentTopicIndex))
-  const indices = [...new Set(cells.map(({ responseIndex }) => responseIndex))]
+  const indices = transition ? [...transition.responses.keys()] : [...new Set(cells.map(({ responseIndex }) => responseIndex))]
   const responses = orderResponses(data, indices, responseOrder, sortTopic)
-    .map((index) => data.responses[index])
+    .map((index) => ({ ...data.responses[index], highlighted: transition?.responses.get(index) }))
   const visibleResponses = responses.map((response) => {
     const predictions = response.predictions ?? []
     const segments = predictions.flatMap((prediction, index) => {
@@ -54,7 +57,7 @@ export function PositionalDiagram({ data, cells }: { data: Data; cells: Cell[] }
 
   return (
     <section className="position-diagram" aria-label="Sentence position by response">
-      <div className="position-order-controls">
+      {!transition && <><div className="position-order-controls">
         <label className="cell-response-display">
           <span>Response order</span>
           <select className="response-order-menu" value={responseOrder} onChange={(event) => {
@@ -100,8 +103,9 @@ export function PositionalDiagram({ data, cells }: { data: Data; cells: Cell[] }
         </div>
         <strong>{start}%–{end}%</strong>
       </div>
-      <p>One row per selected response, one block per sentence. Stronger color shows higher probability.</p>
-      {parentMode ? <ParentTopicLegend topics={chosenParentMode ? selectedTopics : presentTopics} hidden={parents.hidden} onToggle={(parent) => {
+      </>}
+      {!transition && <p>One row per selected response, one block per sentence. Stronger color shows higher probability.</p>}
+      {!transition && (parentMode ? <ParentTopicLegend topics={chosenParentMode ? selectedTopics : presentTopics} hidden={parents.hidden} onToggle={(parent) => {
         setHover(null)
         parents.toggle(parent)
       }} /> : <ul className="position-legend" aria-label="Topic colors">
@@ -114,7 +118,7 @@ export function PositionalDiagram({ data, cells }: { data: Data; cells: Cell[] }
           </li>
         ))}
         {hasOtherTopics && <li><span className="position-other" />Other topics</li>}
-      </ul>}
+      </ul>)}
       <div className="position-plot">
         <div className="position-row position-axis">
           <span>Response</span>
@@ -139,10 +143,11 @@ export function PositionalDiagram({ data, cells }: { data: Data; cells: Cell[] }
                       const parent = parentMode && topic !== -1 ? parentTopicIndex(topic) : null
                       const outsideScope = chosenParentMode && parent !== null && !chosenParents.has(parent)
                       const hidden = parent === null ? topicOverrides.get(topic) === false : parents.hidden.has(parent)
-                      const visible = parent === null ? isVisible(topic) : !outsideScope && !hidden
+                      const visible = transition ? response.highlighted?.has(sentenceIndex) ?? false : parent === null ? isVisible(topic) : !outsideScope && !hidden
                       const hue = visible ? (parent === null ? topicColors.get(topic) : parentTopicColor(topic)) : undefined
+                      const sentence = response.response.slice(prediction.start, prediction.end).trim()
                       return (
-                        <button key={prediction.start} type="button" aria-pressed={visible} aria-disabled={outsideScope || undefined}
+                        <button key={prediction.start} type="button" aria-pressed={transition ? undefined : visible} aria-disabled={outsideScope || undefined}
                           className={hidden ? 'position-hidden' : topic === -1 ? 'position-unassigned' : 'position-other'}
                           style={{
                             flex: `0 0 ${width}%`,
@@ -151,18 +156,19 @@ export function PositionalDiagram({ data, cells }: { data: Data; cells: Cell[] }
                           aria-label={`Sentence ${sentenceIndex + 1} · ${labels.get(topic) ?? 'Unassigned'}${topic === -1 ? '' : ` · p = ${probability}`}`}
                           aria-describedby={hover?.prediction === prediction ? 'sentence-probability-tooltip' : undefined}
                           onClick={() => {
-                            if (outsideScope) return
+                            if (transition || outsideScope) return
                             if (parent === null) toggleTopic(topic)
                             else {
                               setHover(null)
                               parents.toggle(parent)
                             }
                           }}
-                          onPointerMove={(event) => setHover({ prediction, x: event.clientX, y: event.clientY })}
+                          onPointerEnter={(event) => setHover({ prediction, sentence, x: event.clientX, y: event.clientY })}
+                          onPointerMove={(event) => setHover({ prediction, sentence, x: event.clientX, y: event.clientY })}
                           onPointerLeave={() => setHover(null)}
                           onFocus={(event) => {
                             const bounds = event.currentTarget.getBoundingClientRect()
-                            setHover({ prediction, x: bounds.left, y: bounds.bottom })
+                            setHover({ prediction, sentence, x: bounds.left, y: bounds.bottom })
                           }}
                           onBlur={() => setHover(null)}
                         />

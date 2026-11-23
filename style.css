@@ -155,6 +155,8 @@ select,
   pointer-events: none;
 }
 
+.sentence-tooltip-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+
 .sentence-tooltip-value {
   display: flex;
   justify-content: space-between;
@@ -391,3 +393,102 @@ select,
 }
 
 .topic-flow-detail p { margin-bottom: 0; }
+.topic-sequence-picker {
+  display: grid;
+  gap: 6px;
+  max-height: 250px;
+  overflow: auto;
+  padding: 10px;
+}
+
+.topic-sequences > details {
+  margin-bottom: 20px;
+}
+
+.topic-chain-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  gap: 20px;
+  margin: 20px 0;
+  padding: 20px;
+  border: 1px solid #dce3e9;
+  border-radius: 8px;
+  background: #f7f9fc;
+}
+
+.topic-chain-filters label {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.topic-chain-filters select {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 46px;
+  padding: 10px 12px;
+  border: 1px solid #cbd5df;
+  border-radius: 6px;
+  background: #fff;
+  color: #212529;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 400;
+}
+
+.topic-chain-filters select:disabled {
+  background: #eef2f6;
+  color: #526578;
+}
+
+.topic-transition-list {
+  list-style: none;
+  padding: 0;
+}
+
+.topic-transition-list > li {
+  border-bottom: 1px solid #dce3e9;
+  padding: 9px 0;
+}
+
+.topic-transition-list summary {
+  cursor: pointer;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
+
+.topic-transition-list summary strong {
+  display: block;
+  margin-left: 1rem;
+  color: #455d73;
+  font-size: 13px;
+}
+
+.topic-chain-steps {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-width: calc(100% - 1.5rem);
+  vertical-align: top;
+}
+
+.topic-chain-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+}
+
+.topic-chain-block {
+  padding: 4px 8px;
+  border: 1px solid #dce3e9;
+  border-left: 5px solid #798491;
+  border-radius: 5px;
+  background: #f7f9fc;
+  font-size: 14px;
+}
+
+.topic-transition-list p { margin: 4px 0 0; }

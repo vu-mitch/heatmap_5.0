@@ -1,3 +1,4 @@
+import { TopicSequences } from './topic_sequences'
 import { useEffect, useRef, useState } from 'react'
 import { color, type Data, type SentencePrediction } from './load_data'
 import { TopicFlow } from './topic_flow'
@@ -237,7 +238,7 @@ function TopicCoverage({ data, cell, onOpenTopic }: { data: Data; cell: Cell; on
 }
 
 type MatchDisplay = 'list' | 'groups'
-type SelectionDisplay = 'groups' | 'position' | 'text-heatmaps'
+type SelectionDisplay = 'groups' | 'position' | 'text-heatmaps' | 'topic-sequences'
 
 function MatchesToolbar({ title, display, onChange, selection = false }: {
   title: string; display: MatchDisplay | SelectionDisplay
@@ -250,12 +251,13 @@ function MatchesToolbar({ title, display, onChange, selection = false }: {
         <span>Display</span>
         <select value={display} onChange={(event) => {
           const value = event.currentTarget.value
-          if (value === 'position' || value === 'text-heatmaps' || value === 'groups' || value === 'list') onChange(value)
+          if (value === 'position' || value === 'text-heatmaps' || value === 'topic-sequences' || value === 'groups' || value === 'list') onChange(value)
         }}>
           {!selection && <option value="list">List view</option>}
           <option value="groups">Table view</option>
           {selection && <option value="position">Positional diagram</option>}
           {selection && <option value="text-heatmaps">Text heatmaps</option>}
+          {selection && <option value="topic-sequences">Topic sequences</option>}
         </select>
       </label>
     </div>
@@ -285,12 +287,19 @@ export function SelectionDetails({ data, cells, onClose }: { data: Data; cells: 
           <h2 id="selection-dialog-title">Heatmap selection</h2>
           <button type="button" className="cell-dialog-close" aria-label="Close" onClick={() => dialog.current?.close()}>×</button>
         </header>
-        <MatchesToolbar title={display === 'groups' ? `Selected sentences (${matches.length})` : 'Response comparison'}
+        <MatchesToolbar title={display === 'groups' ? `Selected sentences (${matches.length})`
+          : display === 'position' ? 'Where are the topics located in the response structure?'
+          : display === 'topic-sequences' ? 'Which topics appear in the same order across responses?'
+          : 'Response comparison'}
           display={display} selection onChange={(value) => {
             if (value !== 'list') setDisplay(value)
           }} />
-        {display === 'position' ? <PositionalDiagram data={data} cells={cells} />
+        {display === 'position' ? <>
+          <p>Compare where topics appear across selected responses, from the opening sentences to the conclusion.</p>
+          <PositionalDiagram data={data} cells={cells} />
+        </>
           : display === 'text-heatmaps' ? <TextHeatmaps data={data} cells={cells} />
+          : display === 'topic-sequences' ? <TopicSequences data={data} responseIndices={[...new Set(cells.map(({ responseIndex }) => responseIndex))]} />
           : selectedGroups.size ? <MatchResults data={data} matches={matches} grouped showTopics selectedGroups={selectedGroups} />
           : <p>No matching sentences in the selected cells.</p>}
       </div>
