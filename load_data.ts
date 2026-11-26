@@ -1,7 +1,7 @@
 import * as d3 from 'd3'
 
 export type Topic = { id: number; label: string }
-export type SentencePrediction = { start: number; end: number; topic: number; probability: number }
+export type SentencePrediction = { start: number; end: number; topic: number; probability: number; filtered?: boolean }
 export type Response = { id: string; group: number; response: string; predictions?: SentencePrediction[] }
 export type Data = {
   topics: Topic[]

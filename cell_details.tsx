@@ -90,12 +90,12 @@ export function CellDetails({ data, cell, onClose }: { data: Data; cell: Cell; o
                 }}
               />
             ) : responseDisplay === 'flow' ? (
-              <TopicFlow data={data} response={response} />
+              <TopicFlow data={data} response={{ ...response, predictions: response.predictions?.filter(({ filtered }) => !filtered) }} />
             ) : <p className="cell-response-text">
               {response.predictions && response.predictions.length > 0 ? (
                 <ResponseTextHeatmap
                   text={response.response}
-                  predictions={response.predictions}
+                  predictions={response.predictions.filter(({ filtered }) => !filtered)}
                   topics={data.topics}
                   selectedTopic={topic.id}
                   selectedProbability={probability}
@@ -213,7 +213,8 @@ function TopicCoverage({ data, cell, onOpenTopic }: { data: Data; cell: Cell; on
       <p>Ticks show the mean for {data.key_groups[group]}. Select a topic to open it.</p>
       <ul>
         {topics.map(({ topic, index, probability }) => {
-          const mean = groupResponses.reduce((sum, response) => sum + data.values[index][response], 0) / groupResponses.length
+          const probabilities = groupResponses.map((response) => data.values[index][response]).filter(Number.isFinite)
+          const mean = probabilities.reduce((sum, value) => sum + value, 0) / probabilities.length
           return (
             <li key={topic.id}>
               <button
@@ -257,7 +258,7 @@ function MatchesToolbar({ title, display, onChange, selection = false }: {
           <option value="groups">Table view</option>
           {selection && <option value="position">Positional diagram</option>}
           {selection && <option value="text-heatmaps">Text heatmaps</option>}
-          {selection && <option value="topic-sequences">Topic sequences</option>}
+          {selection && <option value="topic-sequences">Topic transitions</option>}
         </select>
       </label>
     </div>

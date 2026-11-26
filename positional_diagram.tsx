@@ -148,6 +148,7 @@ export function PositionalDiagram({ data, cells, transition }:
                   <div className="position-track">
                     {response.segments.length ? response.segments.map(({ prediction, index: sentenceIndex, width }) => {
                       const { topic, probability } = prediction
+                      if (prediction.filtered) return <span key={prediction.start} style={{ flex: `0 0 ${width}%` }} />
                       const parent = parentMode && topic !== -1 ? parentTopicIndex(topic) : null
                       const outsideScope = chosenParentMode && parent !== null && !chosenParents.has(parent)
                       const hidden = parent === null ? topicOverrides.get(topic) === false : parents.hidden.has(parent)
