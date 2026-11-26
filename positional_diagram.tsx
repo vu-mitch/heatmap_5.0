@@ -6,26 +6,31 @@ import { SentenceTooltip, type SentenceHover } from './sentence_tooltip'
 import { topicColor } from './topic_colors'
 import { orderResponses, ResponseOrderOptions, SortTopicSelect, usesSortTopic } from './response_order'
 
-export function PositionalDiagram({ data, cells, transition }: {
+export function PositionalDiagram({ data, cells, transition }: 
+  {
   data: Data; cells: Cell[]
   transition?: { responses: ReadonlyMap<number, ReadonlySet<number>>; topics: number[] }
-}) {
+  }) {
   const [scope, setScope] = useState('selected')
-  const allTopics = scope === 'all'
-  const chosenParentMode = scope === 'chosen-parents'
-  const parentMode = scope === 'parent' || chosenParentMode
-  const parents = useParentTopics()
   const [responseOrder, setResponseOrder] = useState('original')
   const [sortTopic, setSortTopic] = useState(cells[0]?.topicIndex ?? 0)
   const [topicOverrides, setTopicOverrides] = useState<Map<number, boolean>>(() => new Map())
   const [[start, end], setRange] = useState<[number, number]>([0, 100])
   const [hover, setHover] = useState<SentenceHover | null>(null)
-  const ticks = [0, 25, 50, 75, 100].filter((tick) => tick >= start && tick <= end)
+  const parents = useParentTopics()
+
+  const allTopics = scope === 'all'
+  const chosenParentMode = scope === 'chosen-parents'
+  const parentMode = scope === 'parent' || chosenParentMode
+
+  const ticks = [0, 25, 50, 75, 100].filter((tick) => tick >= start && tick <= end) 
   const selectedTopics = new Set(transition?.topics ?? cells.map(({ topicIndex }) => data.topics[topicIndex].id))
   const chosenParents = new Set([...selectedTopics].map(parentTopicIndex))
   const indices = transition ? [...transition.responses.keys()] : [...new Set(cells.map(({ responseIndex }) => responseIndex))]
+
   const responses = orderResponses(data, indices, responseOrder, sortTopic)
     .map((index) => ({ ...data.responses[index], highlighted: transition?.responses.get(index) }))
+
   const visibleResponses = responses.map((response) => {
     const predictions = response.predictions ?? []
     const segments = predictions.flatMap((prediction, index) => {
@@ -35,14 +40,17 @@ export function PositionalDiagram({ data, cells, transition }: {
     })
     return { ...response, segments }
   })
+
   const presentTopics = new Set(visibleResponses.flatMap(({ segments }) => segments.map(({ prediction }) => prediction.topic)))
-  const topicColors = new Map(data.topics.map(({ id }, index) =>
-    [id, topicColor(index)]))
+  const topicColors = new Map(data.topics.map(({ id }, index) => [id, topicColor(index)]))
   const labels = new Map(data.topics.map(({ id, label }) => [id, label]))
+
   const inScope = (id: number) => id === -1 || allTopics || selectedTopics.has(id)
   const isVisible = (id: number) => topicOverrides.get(id) ?? inScope(id)
+
   const legendTopics = data.topics.filter(({ id }) =>
     selectedTopics.has(id) || (presentTopics.has(id) && (allTopics || topicOverrides.has(id))))
+  
   if (presentTopics.has(-1)) legendTopics.push({ id: -1, label: 'Unassigned' })
   const hasOtherTopics = [...presentTopics].some((id) => !inScope(id) && !topicOverrides.has(id))
 
