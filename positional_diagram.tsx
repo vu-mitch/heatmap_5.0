@@ -24,15 +24,19 @@ export function PositionalDiagram({ data, cells, transition }:
   const parentMode = scope === 'parent' || chosenParentMode
 
   const ticks = [0, 25, 50, 75, 100].filter((tick) => tick >= start && tick <= end) 
+  // 
   const selectedTopics = new Set(transition?.topics ?? cells.map(({ topicIndex }) => data.topics[topicIndex].id))
   const chosenParents = new Set([...selectedTopics].map(parentTopicIndex))
-  const indices = transition ? [...transition.responses.keys()] : [...new Set(cells.map(({ responseIndex }) => responseIndex))]
+  const indices = transition ? [...transition.responses.keys()] : [...new Set(cells.map((cell) => cell.responseIndex))]
 
   const responses = orderResponses(data, indices, responseOrder, sortTopic)
     .map((index) => ({ ...data.responses[index], highlighted: transition?.responses.get(index) }))
 
   const visibleResponses = responses.map((response) => {
     const predictions = response.predictions ?? []
+    // Filter predictions to only include those that are within the selected range
+    // if start = 0 and end = 100: [ { prediction: p0, index: 0, width: 25 }, { prediction: p1, index: 1, width: 25 },
+    // { prediction: p2, index: 2, width: 25 }, { prediction: p3, index: 3, width: 25 },
     const segments = predictions.flatMap((prediction, index) => {
       const left = Math.max(start, index * 100 / predictions.length)
       const right = Math.min(end, (index + 1) * 100 / predictions.length)
@@ -146,20 +150,45 @@ export function PositionalDiagram({ data, cells, transition }:
                 <div className="position-row" key={response.id}>
                   <strong>{response.id}</strong>
                   <div className="position-track">
-                    {response.segments.length ? response.segments.map(({ prediction, index: sentenceIndex, width }) => {
+                    {response.segments.length === 0 && <small>No sentence predictions</small>}
+                    {response.segments.map(({ prediction, index: sentenceIndex, width }) => {
+                      const flex = `0 0 ${width}%`
+                      if (prediction.filtered) {
+                        return <span key={prediction.start} style={{ flex }} />
+                      }
+
                       const { topic, probability } = prediction
-                      if (prediction.filtered) return <span key={prediction.start} style={{ flex: `0 0 ${width}%` }} />
                       const parent = parentMode && topic !== -1 ? parentTopicIndex(topic) : null
                       const outsideScope = chosenParentMode && parent !== null && !chosenParents.has(parent)
                       const hidden = parent === null ? topicOverrides.get(topic) === false : parents.hidden.has(parent)
-                      const visible = transition ? response.highlighted?.has(sentenceIndex) ?? false : parent === null ? isVisible(topic) : !outsideScope && !hidden
+
+                      let visible: boolean
+
+                      if (transition) {
+                        visible = response.highlighted?.has(sentenceIndex) ?? false
+                      } else if (parent === null) {
+                        visible = isVisible(topic)
+                      } else {
+                        visible = !outsideScope && !hidden
+                      }
+
                       const hue = visible ? (parent === null ? topicColors.get(topic) : parentTopicColor(topic)) : undefined
                       const sentence = response.response.slice(prediction.start, prediction.end).trim()
+
+                      function showPointerTooltip(event: React.PointerEvent<HTMLButtonElement>) {
+                        setHover({
+                          prediction,
+                          sentence,
+                          x: event.clientX,
+                          y: event.clientY,
+                        })
+                      }
+
                       return (
                         <button key={prediction.start} type="button" aria-pressed={transition ? undefined : visible} aria-disabled={outsideScope || undefined}
                           className={hidden ? 'position-hidden' : topic === -1 ? 'position-unassigned' : 'position-other'}
                           style={{
-                            flex: `0 0 ${width}%`,
+                            flex,
                             background: hue ? `color-mix(in srgb, ${hue} ${40 + probability * 60}%, white)` : undefined,
                           }}
                           aria-label={`Sentence ${sentenceIndex + 1} · ${labels.get(topic) ?? 'Unassigned'}${topic === -1 ? '' : ` · p = ${probability}`}`}
@@ -172,8 +201,8 @@ export function PositionalDiagram({ data, cells, transition }:
                               parents.toggle(parent)
                             }
                           }}
-                          onPointerEnter={(event) => setHover({ prediction, sentence, x: event.clientX, y: event.clientY })}
-                          onPointerMove={(event) => setHover({ prediction, sentence, x: event.clientX, y: event.clientY })}
+                          onPointerEnter={showPointerTooltip}
+                          onPointerMove={showPointerTooltip}
                           onPointerLeave={() => setHover(null)}
                           onFocus={(event) => {
                             const bounds = event.currentTarget.getBoundingClientRect()
@@ -182,7 +211,7 @@ export function PositionalDiagram({ data, cells, transition }:
                           onBlur={() => setHover(null)}
                         />
                       )
-                    }) : <small>No sentence predictions</small>}
+                    })}
                   </div>
                 </div>
               ))}
