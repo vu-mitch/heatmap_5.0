@@ -214,7 +214,7 @@ function TopicCoverage({ data, cell, onOpenTopic }: { data: Data; cell: Cell; on
       <ul>
         {topics.map(({ topic, index, probability }) => {
           const probabilities = groupResponses.map((response) => data.values[index][response]).filter(Number.isFinite)
-          const mean = probabilities.reduce((sum, value) => sum + value, 0) / probabilities.length
+          const mean = probabilities.reduce((sum, value) => sum + value, 0) / groupResponses.length
           return (
             <li key={topic.id}>
               <button
