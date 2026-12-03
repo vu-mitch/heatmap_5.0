@@ -492,3 +492,40 @@ select,
 }
 
 .topic-transition-list p { margin: 4px 0 0; }
+
+.downsampling { max-width: 1680px; }
+.downsampling header h1 { margin: 0 0 4px; font-size: 22px; }
+.downsampling header p,
+.downsampling-preview > p { max-width: 900px; margin: 0 0 14px; font-size: 14px; line-height: 1.5; color: #495057; }
+.downsampling .heatmap-controls input[type="range"] { width: 180px; }
+.downsampling .heatmap-controls input[type="number"] { width: 80px; padding: 5px 8px; border: 1px solid #ced4da; border-radius: 4px; font: inherit; }
+.downsampling .heatmap-controls .downsampling-checkbox { display: flex; align-items: center; gap: 6px; align-self: end; padding-bottom: 6px; }
+
+.downsampling-charts { display: flex; flex-wrap: wrap; gap: 12px 20px; margin: 8px 0 16px; }
+.downsampling-chart { width: 320px; margin: 0; }
+.downsampling-chart figcaption { font-size: 13px; }
+.downsampling-chart figcaption span { color: #687582; font-size: 12px; }
+.downsampling-chart figcaption p { min-height: 48px; margin: 2px 0 4px; color: #495057; font-size: 12px; line-height: 1.35; }
+.downsampling-chart svg { display: block; cursor: crosshair; touch-action: none; font-size: 10px; fill: #495057; }
+.downsampling-axis-title { font-size: 11px; }
+
+.downsampling-table { overflow-x: auto; margin-bottom: 20px; }
+.downsampling-table table { border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+.downsampling-table th,
+.downsampling-table td { padding: 6px 10px; border-bottom: 1px solid #e9ecef; text-align: left; white-space: nowrap; }
+.downsampling-table thead th { background: #eef5fc; font-weight: 600; }
+.downsampling-table tbody th { font-weight: 400; }
+.downsampling-table button {
+  display: inline-flex; align-items: center; gap: 8px; padding: 2px 0;
+  border: 0; background: none; color: inherit; font: inherit; cursor: pointer;
+}
+.downsampling-table button span,
+.downsampling-preview h2 span { display: inline-block; width: 12px; height: 12px; border-radius: 2px; }
+.downsampling-selected { background: #f1f6fd; }
+.downsampling-selected button { font-weight: 600; }
+.downsampling-best { font-weight: 700; }
+
+.downsampling-preview h2 { display: flex; align-items: center; gap: 8px; margin: 0 0 4px; font-size: 18px; }
+.downsampling-heatmap { margin: 0 0 18px; }
+.downsampling-heatmap figcaption { margin-bottom: 4px; font-size: 13px; color: #495057; }
+.downsampling-heatmap canvas { display: block; }
