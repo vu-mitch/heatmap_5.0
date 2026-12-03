@@ -19,7 +19,7 @@ const methodColor = d3.scaleOrdinal<Method, string>()
   .domain(METHODS.map(({ id }) => id))
   .range(d3.schemeTableau10)
 
-const difference = d3.scaleDiverging(d3.interpolateRdBu).domain([0.5, 0, -0.5])
+const difference = d3.scaleDiverging(d3.interpolateRdBu).domain([-0.5, 0, 0.5])
 const metricFormat = d3.format('.3f')
 
 function format(point: CurvePoint | undefined) {
