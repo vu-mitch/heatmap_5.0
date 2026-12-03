@@ -5,6 +5,7 @@ import { TopicFlow } from './topic_flow'
 import { SentenceTooltip, type SentenceHover } from './sentence_tooltip'
 import { PositionalDiagram } from './positional_diagram'
 import { TextHeatmaps } from './text_heatmaps'
+import { TransitionMatrix } from './transition_matrix'
 import { PARENT_TOPICS, parentTopicIndex, useParentTopics } from './parent_topics'
 
 export type Cell = { topicIndex: number; responseIndex: number }
@@ -239,7 +240,7 @@ function TopicCoverage({ data, cell, onOpenTopic }: { data: Data; cell: Cell; on
 }
 
 type MatchDisplay = 'list' | 'groups'
-type SelectionDisplay = 'groups' | 'position' | 'text-heatmaps' | 'topic-sequences'
+type SelectionDisplay = 'groups' | 'position' | 'text-heatmaps' | 'topic-sequences' | 'transition-matrix'
 
 function MatchesToolbar({ title, display, onChange, selection = false }: {
   title: string; display: MatchDisplay | SelectionDisplay
@@ -252,13 +253,15 @@ function MatchesToolbar({ title, display, onChange, selection = false }: {
         <span>Display</span>
         <select value={display} onChange={(event) => {
           const value = event.currentTarget.value
-          if (value === 'position' || value === 'text-heatmaps' || value === 'topic-sequences' || value === 'groups' || value === 'list') onChange(value)
+          if (value === 'position' || value === 'text-heatmaps' || value === 'topic-sequences' || value === 'transition-matrix'
+            || value === 'groups' || value === 'list') onChange(value)
         }}>
           {!selection && <option value="list">List view</option>}
           <option value="groups">Table view</option>
           {selection && <option value="position">Positional diagram</option>}
           {selection && <option value="text-heatmaps">Text heatmaps</option>}
           {selection && <option value="topic-sequences">Topic transitions</option>}
+          {selection && <option value="transition-matrix">Transition matrix</option>}
         </select>
       </label>
     </div>
@@ -291,6 +294,7 @@ export function SelectionDetails({ data, cells, onClose }: { data: Data; cells: 
         <MatchesToolbar title={display === 'groups' ? `Selected sentences (${matches.length})`
           : display === 'position' ? 'Where are the topics located in the response structure?'
           : display === 'topic-sequences' ? 'Which topics appear in the same order across responses?'
+          : display === 'transition-matrix' ? 'Which topic transitions characterize a condition?'
           : 'Response comparison'}
           display={display} selection onChange={(value) => {
             if (value !== 'list') setDisplay(value)
@@ -301,6 +305,7 @@ export function SelectionDetails({ data, cells, onClose }: { data: Data; cells: 
         </>
           : display === 'text-heatmaps' ? <TextHeatmaps data={data} cells={cells} />
           : display === 'topic-sequences' ? <TopicSequences data={data} responseIndices={[...new Set(cells.map(({ responseIndex }) => responseIndex))]} />
+          : display === 'transition-matrix' ? <TransitionMatrix data={data} responseIndices={[...new Set(cells.map(({ responseIndex }) => responseIndex))]} />
           : selectedGroups.size ? <MatchResults data={data} matches={matches} grouped showTopics selectedGroups={selectedGroups} />
           : <p>No matching sentences in the selected cells.</p>}
       </div>
