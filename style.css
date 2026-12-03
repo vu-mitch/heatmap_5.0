@@ -401,6 +401,29 @@ select,
   padding: 10px;
 }
 
+.transition-matrix .topic-chain-filters { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
+.transition-matrix .transition-checkbox { display: flex; flex-direction: row; align-items: center; gap: 6px; align-self: end; }
+.transition-note { color: #495057; }
+.transition-legend { display: flex; align-items: center; gap: 8px; margin: 8px 0; font-size: 12px; color: #495057; }
+.transition-legend-ramp { width: 220px; height: 10px; border-radius: 3px; }
+.transition-plot { overflow-x: auto; }
+.transition-plot svg { display: block; font-size: 11px; font-family: system-ui, sans-serif; fill: #212529; }
+.transition-plot .transition-cell { cursor: pointer; }
+.transition-plot .transition-active { font-weight: 700; }
+.transition-tooltip {
+  position: fixed; z-index: 10; pointer-events: none;
+  padding: 6px 8px; border-radius: 4px; background: #212529; color: #fff;
+  font-size: 12px; line-height: 1.45; max-width: 360px;
+}
+.transition-ranking { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.cell-dialog .transition-ranking button {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 16px;
+  width: 100%; padding: 8px 10px; text-align: left;
+}
+.cell-dialog .transition-ranking button[aria-pressed="true"] { border-color: #1971c2; background: #edf4fc; }
+.transition-values { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; color: #495057; font-variant-numeric: tabular-nums; }
+.transition-significant { font-weight: 700; color: #212529; }
+
 .topic-sequences > details {
   margin-bottom: 20px;
 }
