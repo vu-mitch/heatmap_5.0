@@ -1,3 +1,4 @@
+import { MarkdownText } from './markdown_text'
 import { ParentTopicLegend, parentTopicColor, parentTopicIndex, useParentTopics } from './parent_topics'
 import { useState } from 'react'
 import type { Cell } from './cell_details'
@@ -10,35 +11,27 @@ function HighlightedText({ response, topics, hover, setHover, miniature = false 
   hover: SentenceHover | null; setHover: (value: SentenceHover | null) => void; miniature?: boolean
 }) {
   const predictions = response.predictions?.filter(({ filtered }) => !filtered) ?? []
-  return (
-    <>
-      {predictions.map((prediction, index) => {
-        const { start, end, topic } = prediction
-        const label = topics.get(topic)
-        const sentence = response.response.slice(start, end)
-        const Text = label ? 'mark' : 'span'
-        return (
-          <span key={start}>
-            {response.response.slice(predictions[index - 1]?.end ?? 0, start)}
-            <Text style={label ? {
-              backgroundColor: `color-mix(in srgb, ${label.color} 42%, white)`,
-            } : undefined}
-              tabIndex={miniature ? undefined : 0}
-              aria-describedby={!miniature && hover?.prediction === prediction ? 'sentence-probability-tooltip' : undefined}
-              onPointerMove={(event) => setHover({ prediction, x: event.clientX, y: event.clientY })}
-              onPointerLeave={() => setHover(null)}
-              onFocus={miniature ? undefined : (event) => {
-                const bounds = event.currentTarget.getBoundingClientRect()
-                setHover({ prediction, x: bounds.left, y: bounds.bottom })
-              }}
-              onBlur={() => setHover(null)}
-            >{sentence}</Text>
-          </span>
-        )
-      })}
-      {response.response.slice(predictions.at(-1)?.end ?? 0)}
-    </>
-  )
+  return <MarkdownText text={response.response} ranges={predictions} inline={miniature}
+    renderRange={(index, content, first) => {
+      const prediction = predictions[index]
+      const label = topics.get(prediction.topic)
+      const Text = label ? 'mark' : 'span'
+      return (
+        <Text style={label ? {
+          backgroundColor: `color-mix(in srgb, ${label.color} 42%, white)`,
+        } : undefined}
+          tabIndex={!miniature && first ? 0 : undefined}
+          aria-describedby={!miniature && hover?.prediction === prediction ? 'sentence-probability-tooltip' : undefined}
+          onPointerMove={(event) => setHover({ response, prediction, x: event.clientX, y: event.clientY })}
+          onPointerLeave={() => setHover(null)}
+          onFocus={miniature ? undefined : (event) => {
+            const bounds = event.currentTarget.getBoundingClientRect()
+            setHover({ response, prediction, x: bounds.left, y: bounds.bottom })
+          }}
+          onBlur={() => setHover(null)}
+        >{content}</Text>
+      )
+    }} />
 }
 
 export function TextHeatmaps({ data, cells }: { data: Data; cells: Cell[] }) {
@@ -114,16 +107,16 @@ export function TextHeatmaps({ data, cells }: { data: Data; cells: Cell[] }) {
                       <HighlightedText response={response} topics={highlightedTopics} hover={hover} setHover={setHover} miniature />
                     </span>
                   </summary>
-                  <p className="text-heatmap-expanded">
+                  <div className="text-heatmap-expanded markdown-text">
                     <HighlightedText response={response} topics={highlightedTopics} hover={hover} setHover={setHover} />
-                  </p>
+                  </div>
                 </details>
               ))}
             </div>
           </section>
         )
       })}
-      {hover && <SentenceTooltip hover={hover} topics={data.topics} />}
+      {hover && <SentenceTooltip hover={hover} data={data} />}
     </section>
   )
 }

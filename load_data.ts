@@ -19,7 +19,13 @@ export function loadData(): Promise<Data> {
     if (!response.ok) {
       throw new Error(`Failed to load data: ${response.status}`)
     }
-    return response.json()
+    return response.json() as Promise<Data>
+  }).then((data) => {
+    // Older API sessions can still serve four-digit response IDs.
+    for (const response of data.responses) {
+      response.id = response.id.replace(/^r0(\d{3})$/, 'r$1')
+    }
+    return data
   })
 }
 

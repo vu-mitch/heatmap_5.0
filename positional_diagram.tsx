@@ -173,12 +173,11 @@ export function PositionalDiagram({ data, cells, transition }:
                       }
 
                       const hue = visible ? (parent === null ? topicColors.get(topic) : parentTopicColor(topic)) : undefined
-                      const sentence = response.response.slice(prediction.start, prediction.end).trim()
 
                       function showPointerTooltip(event: React.PointerEvent<HTMLButtonElement>) {
                         setHover({
+                          response,
                           prediction,
-                          sentence,
                           x: event.clientX,
                           y: event.clientY,
                         })
@@ -206,7 +205,7 @@ export function PositionalDiagram({ data, cells, transition }:
                           onPointerLeave={() => setHover(null)}
                           onFocus={(event) => {
                             const bounds = event.currentTarget.getBoundingClientRect()
-                            setHover({ prediction, sentence, x: bounds.left, y: bounds.bottom })
+                            setHover({ response, prediction, x: bounds.left, y: bounds.bottom })
                           }}
                           onBlur={() => setHover(null)}
                         />
@@ -219,7 +218,7 @@ export function PositionalDiagram({ data, cells, transition }:
           )
         })}
       </div>
-      {hover && <SentenceTooltip hover={hover} topics={data.topics} />}
+      {hover && <SentenceTooltip hover={hover} data={data} />}
     </section>
   )
 }

@@ -1,3 +1,4 @@
+import { MarkdownText } from './markdown_text'
 import { useMemo, useState } from 'react'
 import { color, type Data, type Response } from './load_data'
 import { SentenceTooltip, type SentenceHover } from './sentence_tooltip'
@@ -71,12 +72,12 @@ export function TopicFlow({ data, response }: { data: Data; response: Response }
                 <rect className="topic-flow-hit" fill="transparent" x={x(index) - step / 2 + 1} y={1} width={step - 2} height={baseline + 25}
                   tabIndex={0} role="button" aria-label={caption} aria-pressed={selected === index}
                   aria-describedby={hover?.prediction === prediction ? 'sentence-probability-tooltip' : undefined}
-                  onPointerEnter={(event) => setHover({ prediction, x: event.clientX, y: event.clientY })}
-                  onPointerMove={(event) => setHover({ prediction, x: event.clientX, y: event.clientY })}
+                  onPointerEnter={(event) => setHover({ response, prediction, x: event.clientX, y: event.clientY })}
+                  onPointerMove={(event) => setHover({ response, prediction, x: event.clientX, y: event.clientY })}
                   onPointerLeave={() => setHover(null)}
                   onFocus={(event) => {
                     const bounds = event.currentTarget.getBoundingClientRect()
-                    setHover({ prediction, x: bounds.left, y: bounds.top })
+                    setHover({ response, prediction, x: bounds.left, y: bounds.top })
                   }}
                   onBlur={() => setHover(null)}
                   onClick={() => setSelected(index)}
@@ -92,10 +93,10 @@ export function TopicFlow({ data, response }: { data: Data; response: Response }
           <text x={(left + right) / 2} y={baseline + 47} textAnchor="middle">Sentence in response</text>
         </svg>
       </div>
-      {hover && <SentenceTooltip hover={hover} topics={data.topics} />}
+      {hover && <SentenceTooltip hover={hover} data={data} />}
       <div className="topic-flow-detail" aria-live="polite">
         <strong>Sentence {selected + 1} · {label(active.topic)}{active.topic !== -1 && ` · ${active.probability.toFixed(2)} probability`}</strong>
-        <p>{response.response.slice(active.start, active.end)}</p>
+        <div className="markdown-text"><MarkdownText text={response.response.slice(active.start, active.end)} /></div>
       </div>
     </section>
   )

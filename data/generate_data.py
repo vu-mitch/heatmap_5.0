@@ -20,17 +20,33 @@ def read_csv(name):
 
 def generate_data():
     labels = read_json("topic_labels.json")
-    metadata = read_json("generation_metadata.json")
+    archive = read_json("data_2.json") if not all(
+        (DATA_DIR / name).exists() for name in ("generation_metadata.json", "responses.csv")
+    ) else None
+    if (DATA_DIR / "generation_metadata.json").exists():
+        metadata = read_json("generation_metadata.json")
+    else:
+        metadata = {
+            "groups": archive["groups"],
+            "topic_parents": {str(t["id"]): t["parent"] for t in archive["topics"]},
+            "response_groups": {r["id"]: r["group"] for r in archive["responses"]},
+        }
     columns, probability_rows = read_csv("probabilities.csv")
-    response_columns, response_rows = read_csv("responses.csv")
+    if (DATA_DIR / "responses.csv").exists():
+        response_columns, response_rows = read_csv("responses.csv")
+    else:
+        response_rows = archive["responses"]
+        response_columns = ["response"]
+        if [r["id"] for r in response_rows] != columns[1:]:
+            raise ValueError("Archived response order differs from probabilities.csv")
     if not columns or columns[0] != "topic":
         raise ValueError("probabilities.csv must start with the topic column")
     if not response_columns or "response" not in response_columns:
         raise ValueError("responses.csv must contain a response column")
 
     response_ids = columns[1:]
-    expected_ids = [f"r{i:04d}" for i in range(len(response_rows))]
-    if response_ids != expected_ids:
+    expected_ids = [f"r{i:03}" for i in range(len(response_rows))]
+    if response_ids not in (expected_ids, [f"r{i:04}" for i in range(len(response_rows))]):
         raise ValueError("Probability columns must match CSV row order: r0000, r0001, ...")
 
     topics, values = [], []
@@ -48,11 +64,11 @@ def generate_data():
 
     responses = [
         {
-            "id": rid,
+            "id": output_id,
             "group": metadata["response_groups"][rid],
             "response": row["response"],
         }
-        for rid, row in zip(response_ids, response_rows, strict=True)
+        for output_id, rid, row in zip(expected_ids, response_ids, response_rows, strict=True)
     ]
     return {"groups": metadata["groups"], "topics": topics,
             "responses": responses, "values": values}
@@ -60,6 +76,6 @@ def generate_data():
 
 if __name__ == "__main__":
     data = generate_data()
-    output = DATA_DIR / "data_2.json"
+    output = DATA_DIR / "data.json"
     output.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(f"Wrote {output}: {len(data['topics'])} topics, {len(data['responses'])} responses")

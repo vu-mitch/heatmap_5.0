@@ -28,7 +28,7 @@ def build_heatmap_data():
     key_groups = list(dict.fromkeys(row["prompt_key"] for row in response_rows))
     group_ids = {key: index for index, key in enumerate(key_groups)}
     responses = [
-        {"id": f"r{index:04d}", "group": group_ids[row["prompt_key"]], "response": row["response"], "predictions": []}
+        {"id": f"r{index:03d}", "group": group_ids[row["prompt_key"]], "response": row["response"], "predictions": []}
         for index, row in enumerate(response_rows)
     ]
     sentence_ends = [0] * len(responses)

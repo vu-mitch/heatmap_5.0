@@ -1,4 +1,4 @@
-﻿import { useState } from 'react'
+﻿ import { useState } from 'react'
 import { PositionalDiagram } from './positional_diagram'
 import type { Data } from './load_data'
 import { topicColor } from './topic_colors'

@@ -23,7 +23,7 @@ export function orderResponses(data: Data, indices: number[], order: string, top
 
 export function ResponseOrderOptions({ hasPredictions }: { hasPredictions: boolean }) {
   return <>
-    <option value="probability">Probability for selected topic</option>
+    <option value="probability">Selected topic probability (highest first)</option>
     <option value="first-occurrence" disabled={!hasPredictions}>
       First occurrence of selected topic<span className="response-order-line"> in response</span>
     </option>
