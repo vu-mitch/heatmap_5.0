@@ -399,7 +399,7 @@ select,
 
 .topic-flow-scroll text { fill: #344456; }
 .topic-flow-scroll line { stroke: #dce3e9; }
-.topic-flow-scroll polyline {
+.topic-flow-path {
   fill: none;
   stroke-width: 2;
 }
