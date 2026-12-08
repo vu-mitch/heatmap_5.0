@@ -1,37 +1,91 @@
+import { group, scaleOrdinal, scaleSqrt, sort } from 'd3'
+import { useMemo, useState } from 'react'
 import { MarkdownText } from './markdown_text'
 import { ParentTopicLegend, parentTopicColor, parentTopicIndex, useParentTopics } from './parent_topics'
-import { useState } from 'react'
 import type { Cell } from './cell_details'
-import type { Data, Response } from './load_data'
+import type { Data, Response, SentencePrediction } from './load_data'
 import { SentenceTooltip, type SentenceHover } from './sentence_tooltip'
 import { topicColor } from './topic_colors'
 
-function HighlightedText({ response, topics, hover, setHover, miniature = false }: {
-  response: Response; topics: ReadonlyMap<number, { label: string; color: string }>
-  hover: SentenceHover | null; setHover: (value: SentenceHover | null) => void; miniature?: boolean
-}) {
-  const predictions = response.predictions?.filter(({ filtered }) => !filtered) ?? []
+const MIN_PREVIEW_FONT_SIZE = 4
+const MAX_PREVIEW_FONT_SIZE = 7
+const FULL_SIZE_PREVIEW_LENGTH = 900
+const previewFontSize = scaleSqrt(
+  [(MIN_PREVIEW_FONT_SIZE / MAX_PREVIEW_FONT_SIZE) ** 2, 1],
+  [MIN_PREVIEW_FONT_SIZE, MAX_PREVIEW_FONT_SIZE],
+).clamp(true)
+
+type TopicDisplay = { label: string; color: string }
+type ResponseHighlightProps = {
+  response: Response
+  highlightedTopics: ReadonlyMap<number, TopicDisplay>
+  hoveredPrediction: SentencePrediction | undefined
+  onHover: (hover: SentenceHover | null) => void
+}
+
+function HighlightedText({
+  response, predictions, highlightedTopics, hoveredPrediction, onHover, miniature = false,
+}: ResponseHighlightProps & { predictions: SentencePrediction[]; miniature?: boolean }) {
+  const clearHover = () => onHover(null)
+
   return <MarkdownText text={response.response} ranges={predictions} inline={miniature}
     renderRange={(index, content, first) => {
       const prediction = predictions[index]
-      const label = topics.get(prediction.topic)
-      const Text = label ? 'mark' : 'span'
+      const topic = highlightedTopics.get(prediction.topic)
+      const Text = topic ? 'mark' : 'span'
       return (
-        <Text style={label ? {
-          backgroundColor: `color-mix(in srgb, ${label.color} 42%, white)`,
+        <Text style={topic ? {
+          backgroundColor: `color-mix(in srgb, ${topic.color} 42%, white)`,
         } : undefined}
           tabIndex={!miniature && first ? 0 : undefined}
-          aria-describedby={!miniature && hover?.prediction === prediction ? 'sentence-probability-tooltip' : undefined}
-          onPointerMove={(event) => setHover({ response, prediction, x: event.clientX, y: event.clientY })}
-          onPointerLeave={() => setHover(null)}
+          aria-describedby={!miniature && hoveredPrediction === prediction ? 'sentence-probability-tooltip' : undefined}
+          onPointerMove={(event) => onHover({ response, prediction, x: event.clientX, y: event.clientY })}
+          onPointerLeave={clearHover}
           onFocus={miniature ? undefined : (event) => {
             const bounds = event.currentTarget.getBoundingClientRect()
-            setHover({ response, prediction, x: bounds.left, y: bounds.bottom })
+            onHover({ response, prediction, x: bounds.left, y: bounds.bottom })
           }}
-          onBlur={() => setHover(null)}
+          onBlur={clearHover}
         >{content}</Text>
       )
     }} />
+}
+
+function ResponseCard(props: ResponseHighlightProps) {
+  const { response, onHover } = props
+  const predictions = useMemo(
+    () => response.predictions?.filter(({ filtered }) => !filtered) ?? [],
+    [response.predictions],
+  )
+  const fontSize = previewFontSize(FULL_SIZE_PREVIEW_LENGTH / Math.max(1, response.response.length))
+
+  return (
+    <details className="text-heatmap-card" onToggle={() => onHover(null)}>
+      <summary aria-label={`Response ${response.id}`}>
+        <strong>{response.id}</strong>
+        <span className="text-heatmap-miniature" aria-hidden="true" style={{ fontSize }}>
+          <HighlightedText {...props} predictions={predictions} miniature />
+        </span>
+      </summary>
+      <div className="text-heatmap-expanded markdown-text">
+        <HighlightedText {...props} predictions={predictions} />
+      </div>
+    </details>
+  )
+}
+
+function visibleParentTopics(
+  topics: ReadonlyMap<number, TopicDisplay>,
+  hiddenParents: ReadonlySet<number>,
+  allowedParents?: ReadonlySet<number>,
+) {
+  const visibleTopics = new Map<number, TopicDisplay>()
+  for (const [id, topic] of topics) {
+    const parent = parentTopicIndex(id)
+    if (hiddenParents.has(parent) || (allowedParents && !allowedParents.has(parent))) continue
+    visibleTopics.set(id, { ...topic, color: parentTopicColor(id) })
+  }
+  return visibleTopics
 }
 
 export function TextHeatmaps({ data, cells }: { data: Data; cells: Cell[] }) {
@@ -42,21 +96,37 @@ export function TextHeatmaps({ data, cells }: { data: Data; cells: Cell[] }) {
   const parents = useParentTopics()
   const [hiddenTopics, setHiddenTopics] = useState<Set<number>>(() => new Set())
   const [hover, setHover] = useState<SentenceHover | null>(null)
-  const responses = [...new Set(cells.map(({ responseIndex }) => responseIndex))]
-    .sort((a, b) => a - b)
-    .map((index) => data.responses[index])
-  const topics = new Map(data.topics.map(({ id, label }, index) => [id, { label, color: topicColor(index) }]))
-  const presentTopics = new Set(responses.flatMap(({ predictions }) => predictions?.map(({ topic }) => topic) ?? []))
+  const { responsesByGroup, presentTopics } = useMemo(() => {
+    const responseIndices = new Set(cells.map(({ responseIndex }) => responseIndex))
+    const sortedIndices: number[] = sort(responseIndices)
+    const responses = sortedIndices.map((index) => data.responses[index])
+    return {
+      responsesByGroup: group(responses, (response) => response.group),
+      presentTopics: new Set(responses.flatMap(({ predictions }) => predictions?.map(({ topic }) => topic) ?? [])),
+    }
+  }, [cells, data.responses])
+  const topics = useMemo(() => {
+    const colorByTopic = scaleOrdinal(
+      data.topics.map(({ id }) => id),
+      data.topics.map((_, index) => topicColor(index)),
+    )
+    return new Map(data.topics.map(({ id, label }) => [id, { label, color: colorByTopic(id) }]))
+  }, [data.topics])
   const selectedTopics = new Set(cells.map(({ topicIndex }) => data.topics[topicIndex].id))
   const chosenParents = new Set([...selectedTopics].map(parentTopicIndex))
   const legendTopics = [...topics].filter(([id]) => allTopics ? presentTopics.has(id) : selectedTopics.has(id))
-  const highlightedTopics = new Map(parentMode
-    ? [...topics].filter(([id]) => {
-      const parent = parentTopicIndex(id)
-      return (!chosenParentMode || chosenParents.has(parent)) && !parents.hidden.has(parent)
+  const highlightedTopics = parentMode
+    ? visibleParentTopics(topics, parents.hidden, chosenParentMode ? chosenParents : undefined)
+    : new Map(legendTopics.filter(([id]) => !hiddenTopics.has(id)))
+
+  function toggleTopic(id: number) {
+    setHover(null)
+    setHiddenTopics((current) => {
+      const next = new Set(current)
+      if (!next.delete(id)) next.add(id)
+      return next
     })
-      .map(([id, topic]) => [id, { ...topic, color: parentTopicColor(id) }] as const)
-    : legendTopics.filter(([id]) => !hiddenTopics.has(id)))
+  }
 
   return (
     <section aria-label="Text heatmaps">
@@ -78,39 +148,22 @@ export function TextHeatmaps({ data, cells }: { data: Data; cells: Cell[] }) {
       }} /> : <ul className="position-legend" aria-label="Topic colors">
         {legendTopics.map(([id, topic]) => (
           <li key={id}>
-            <button type="button" aria-pressed={!hiddenTopics.has(id)} onClick={() => {
-              setHover(null)
-              setHiddenTopics((current) => {
-                const next = new Set(current)
-                if (!next.delete(id)) next.add(id)
-                return next
-              })
-            }}>
+            <button type="button" aria-pressed={!hiddenTopics.has(id)} onClick={() => toggleTopic(id)}>
               <span aria-hidden="true" style={{ background: topic.color }} />{topic.label}
             </button>
           </li>
         ))}
       </ul>}
-      {data.key_groups.map((group, groupIndex) => {
-        const items = responses.filter((response) => response.group === groupIndex)
-        if (!items.length) return null
+      {data.key_groups.map((groupLabel, groupIndex) => {
+        const responses = responsesByGroup.get(groupIndex)
+        if (!responses?.length) return null
         return (
-          <section key={group} className="position-group">
-            <h4>{group}</h4>
+          <section key={groupIndex} className="position-group">
+            <h4>{groupLabel}</h4>
             <div className="text-heatmap-grid">
-              {items.map((response) => (
-                <details key={response.id} className="text-heatmap-card" onToggle={() => setHover(null)}>
-                  <summary aria-label={`Response ${response.id}`}>
-                    <strong>{response.id}</strong>
-                    <span className="text-heatmap-miniature" aria-hidden="true"
-                      style={{ fontSize: Math.max(4, Math.min(7, 7 * Math.sqrt(900 / Math.max(1, response.response.length)))) }}>
-                      <HighlightedText response={response} topics={highlightedTopics} hover={hover} setHover={setHover} miniature />
-                    </span>
-                  </summary>
-                  <div className="text-heatmap-expanded markdown-text">
-                    <HighlightedText response={response} topics={highlightedTopics} hover={hover} setHover={setHover} />
-                  </div>
-                </details>
+              {responses.map((response) => (
+                <ResponseCard key={response.id} response={response} highlightedTopics={highlightedTopics}
+                  hoveredPrediction={hover?.prediction} onHover={setHover} />
               ))}
             </div>
           </section>
