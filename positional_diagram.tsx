@@ -18,6 +18,7 @@ export function PositionalDiagram({ data, cells, transition }:
   const [topicOverrides, setTopicOverrides] = useState<Map<number, boolean>>(() => new Map())
   const [[start, end], setRange] = useState<[number, number]>([0, 100])
   const [hover, setHover] = useState<SentenceHover | null>(null)
+  
   const parents = useParentTopics()
   const ticksRef = useRef<HTMLDivElement>(null)
   const groupsRef = useRef<HTMLDivElement>(null)
@@ -33,8 +34,7 @@ export function PositionalDiagram({ data, cells, transition }:
   const chosenParents = new Set([...selectedTopics].map(parentTopicIndex))
   const indices = transition ? [...transition.responses.keys()] : [...new Set(cells.map((cell) => cell.responseIndex))]
 
-  const orderedIndices: number[] = orderResponses(data, indices, responseOrder, sortTopic)
-  const responses = orderedIndices
+  const responses = orderResponses(data, indices, responseOrder, sortTopic)
     .map((index) => ({ ...data.responses[index], highlighted: transition?.responses.get(index) }))
 
   const visibleResponses = responses.map((response) => {
