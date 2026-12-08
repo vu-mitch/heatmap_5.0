@@ -3,7 +3,7 @@ import { MarkdownText } from './markdown_text'
 import { TopicSequences } from './topic_sequences'
 import topicExamples from './data/topic_examples.json'
 import { rankTopicTerms } from './topic_terms'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { color, type Data, type Response, type SentencePrediction } from './load_data'
 import { TopicFlow } from './topic_flow'
 import { SentenceTooltip, type SentenceHover } from './sentence_tooltip'
@@ -15,121 +15,164 @@ export type Cell = { topicIndex: number; responseIndex: number }
 
 const formatProbability = new Intl.NumberFormat('en', { maximumSignificantDigits: 4 })
 
-export function CellDetails({ data, similarityData, cell, onCompareResponses, onClose }: { data: Data; similarityData: Data; cell: Cell; onCompareResponses: (indices: number[]) => void; onClose: () => void }) {
+type CellView = 'cell' | 'response' | 'topic'
+const responseDisplayOptions = [
+  { value: 'text', label: 'Text', requiresPredictions: false },
+  { value: 'heatmap', label: 'Text heatmap', requiresPredictions: true },
+  { value: 'coverage', label: 'Topic coverage', requiresPredictions: false },
+  { value: 'similarity', label: 'Similarity', requiresPredictions: false },
+  { value: 'flow', label: 'Topic flow', requiresPredictions: true },
+] as const
+type ResponseDisplay = (typeof responseDisplayOptions)[number]['value']
+
+function DetailsDialog({ title, titleId, wide, selection = false, onClose, children }: {
+  title: string
+  titleId: string
+  wide: boolean
+  selection?: boolean
+  onClose: () => void
+  children: ReactNode
+}) {
   const dialog = useRef<HTMLDialogElement>(null)
-  const [view, setView] = useState<'cell' | 'response' | 'topic'>('cell')
-  const [responseDisplay, setResponseDisplay] = useState<'text' | 'heatmap' | 'coverage' | 'flow' | 'similarity'>('text')
-  const [coverageTopic, setCoverageTopic] = useState<number | null>(null)
-  const [matchDisplay, setMatchDisplay] = useState<'list' | 'groups'>('list')
-  const wideDialog = (view === 'response' && responseDisplay === 'flow') ||
-    (view === 'topic' && matchDisplay === 'groups')
-  const { topicIndex, responseIndex } = cell
-  const topic = data.topics[topicIndex]
-  const response = data.responses[responseIndex]
-  const probability = data.values[topicIndex][responseIndex]
-  const sentence = data.sentences?.[topicIndex][responseIndex]
+  const className = ['cell-dialog', selection && 'cell-selection-dialog', wide && 'cell-dialog-wide']
+    .filter(Boolean).join(' ')
 
   useEffect(() => {
     dialog.current?.showModal()
   }, [])
 
   return (
-    <dialog
-      ref={dialog}
-      className={wideDialog ? 'cell-dialog cell-dialog-wide' : 'cell-dialog'}
-      aria-labelledby="cell-dialog-title"
-      onClose={onClose}
+    <dialog ref={dialog} className={className} aria-labelledby={titleId} onClose={onClose}
       onClick={(event) => {
         if (event.target === event.currentTarget) event.currentTarget.close()
-      }}
-    >
+      }}>
       <div className="cell-dialog-content">
         <header>
-          <h2 id="cell-dialog-title">
-            {view === 'topic' ? data.topics[coverageTopic ?? topicIndex].label : `${response.id} × ${topic.label}`}
-          </h2>
+          <h2 id={titleId}>{title}</h2>
           <button type="button" className="cell-dialog-close" aria-label="Close" onClick={() => dialog.current?.close()}>×</button>
         </header>
-
-        {view === 'cell' && (
-          <>
-            <section>
-              <h3>Sentence</h3>
-              {sentence ? <div className="markdown-text"><MarkdownText text={sentence} /></div>
-                : <p>No matching sentence for this topic and response.</p>}
-              <label className="cell-probability">
-                <span>Probability <strong>{formatProbability.format(probability)}</strong></span>
-                <meter min={0} max={1} value={probability} />
-              </label>
-            </section>
-            <footer>
-              <button type="button" onClick={() => setView('response')}>Explore response</button>
-              <button type="button" className="cell-dialog-primary" onClick={() => setView('topic')}>Explore topic</button>
-            </footer>
-          </>
-        )}
-        {view === 'response' && (
-          <>
-            <label className="cell-response-display">
-              <span>Display</span>
-              <select
-                value={responseDisplay}
-                onChange={(event) => {
-                  const display = event.currentTarget.value
-                  if (display === 'text' || display === 'heatmap' || display === 'coverage' || display === 'flow' || display === 'similarity') setResponseDisplay(display)
-                }}
-              >
-                <option value="text">Text</option>
-                <option value="heatmap" disabled={!response.predictions?.length}>Text heatmap</option>
-                <option value="coverage">Topic coverage</option>
-                <option value="similarity">Similarity</option>
-                <option value="flow" disabled={!response.predictions?.length}>Topic flow</option>
-              </select>
-            </label>
-            {responseDisplay === 'coverage' ? (
-              <TopicCoverage
-                data={data}
-                cell={cell}
-                onOpenTopic={(index) => {
-                  setCoverageTopic(index)
-                  setView('topic')
-                }}
-              />
-            ) : responseDisplay === 'similarity' ? (
-              <ResponseSimilarity data={similarityData} responseIndex={responseIndex} onCompare={onCompareResponses} />
-            ) : responseDisplay === 'flow' ? (
-              <TopicFlow key={response.id} data={data} response={{ ...response, predictions: response.predictions?.filter(({ filtered }) => !filtered) }} />
-            ) : <div className="cell-response-text markdown-text">
-              {response.predictions && response.predictions.length > 0 ? (
-                <ResponseTextHeatmap
-                  key={response.id}
-                  response={response}
-                  predictions={response.predictions.filter(({ filtered }) => !filtered)}
-                  data={data}
-                  selectedTopic={topic.id}
-                  selectedProbability={probability}
-                  showHeatmap={responseDisplay === 'heatmap'}
-                />
-              ) : <HighlightedResponse text={response.response} sentence={sentence} />}
-            </div>}
-            <footer><button type="button" onClick={() => setView('cell')}>Back to cell</button></footer>
-          </>
-        )}
-        {view === 'topic' && (
-          <>
-            <MatchesToolbar title="Matching responses" display={matchDisplay}
-              onChange={(value) => setMatchDisplay(value === 'groups' ? 'groups' : 'list')} />
-            <TopicMatches data={data} topicIndex={coverageTopic ?? topicIndex} grouped={matchDisplay === 'groups'} />
-            <footer>
-              <button type="button" onClick={() => {
-                setView(coverageTopic === null ? 'cell' : 'response')
-                setCoverageTopic(null)
-              }}>{coverageTopic === null ? 'Back to cell' : 'Back to topic coverage'}</button>
-            </footer>
-          </>
-        )}
+        {children}
       </div>
     </dialog>
+  )
+}
+
+export function CellDetails({ data, similarityData, cell, onCompareResponses, onClose }: {
+  data: Data
+  similarityData: Data
+  cell: Cell
+  onCompareResponses: (indices: number[]) => void
+  onClose: () => void
+}) {
+  const [view, setView] = useState<CellView>('cell')
+  const [responseDisplay, setResponseDisplay] = useState<ResponseDisplay>('text')
+  const [coverageTopic, setCoverageTopic] = useState<number | null>(null)
+  const [matchDisplay, setMatchDisplay] = useState<MatchDisplay>('list')
+  const wideDialog = (view === 'response' && responseDisplay === 'flow') ||
+    (view === 'topic' && matchDisplay === 'groups')
+  const { topicIndex, responseIndex } = cell
+  const response = data.responses[responseIndex]
+  const probability = data.values[topicIndex][responseIndex]
+  const sentence = data.sentences?.[topicIndex][responseIndex]
+
+  const title = view === 'topic' ? data.topics[coverageTopic ?? topicIndex].label : `${response.id} × ${data.topics[topicIndex].label}`
+
+  return (
+    <DetailsDialog title={title} titleId="cell-dialog-title" wide={wideDialog} onClose={onClose}>
+      {view === 'cell' && (
+        <>
+          <section>
+            <h3>Sentence</h3>
+            {sentence ? <div className="markdown-text"><MarkdownText text={sentence} /></div>
+              : <p>No matching sentence for this topic and response.</p>}
+            <label className="cell-probability">
+              <span>Probability <strong>{formatProbability.format(probability)}</strong></span>
+              <meter min={0} max={1} value={probability} />
+            </label>
+          </section>
+          <footer>
+            <button type="button" onClick={() => setView('response')}>Explore response</button>
+            <button type="button" className="cell-dialog-primary" onClick={() => setView('topic')}>Explore topic</button>
+          </footer>
+        </>
+      )}
+      {view === 'response' && (
+        <>
+          <label className="cell-response-display">
+            <span>Display</span>
+            <select
+              value={responseDisplay}
+              onChange={(event) => {
+                const requestedDisplay = event.currentTarget.value
+                const option = responseDisplayOptions.find(({ value }) => value === requestedDisplay)
+                if (option) setResponseDisplay(option.value)
+              }}
+            >
+              {responseDisplayOptions.map(({ value, label, requiresPredictions }) => (
+                <option key={value} value={value} disabled={requiresPredictions && !response.predictions?.length}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <ResponseView data={data} similarityData={similarityData} cell={cell} display={responseDisplay}
+            onCompareResponses={onCompareResponses} onOpenTopic={(index) => {
+              setCoverageTopic(index)
+              setView('topic')
+            }} />
+          <footer><button type="button" onClick={() => setView('cell')}>Back to cell</button></footer>
+        </>
+      )}
+      {view === 'topic' && (
+        <>
+          <MatchesToolbar title="Matching responses" display={matchDisplay}
+            onChange={(value) => setMatchDisplay(value === 'groups' ? 'groups' : 'list')} />
+          <TopicMatches data={data} topicIndex={coverageTopic ?? topicIndex} grouped={matchDisplay === 'groups'} />
+          <footer>
+            <button type="button" onClick={() => {
+              setView(coverageTopic === null ? 'cell' : 'response')
+              setCoverageTopic(null)
+            }}>{coverageTopic === null ? 'Back to cell' : 'Back to topic coverage'}</button>
+          </footer>
+        </>
+      )}
+    </DetailsDialog>
+  )
+}
+
+function ResponseView({ data, similarityData, cell, display, onCompareResponses, onOpenTopic }: {
+  data: Data
+  similarityData: Data
+  cell: Cell
+  display: ResponseDisplay
+  onCompareResponses: (indices: number[]) => void
+  onOpenTopic: (index: number) => void
+}) {
+  const { topicIndex, responseIndex } = cell
+  const response = data.responses[responseIndex]
+
+  if (display === 'coverage') return <TopicCoverage data={data} cell={cell} onOpenTopic={onOpenTopic} />
+  if (display === 'similarity') {
+    return <ResponseSimilarity data={similarityData} responseIndex={responseIndex} onCompare={onCompareResponses} />
+  }
+
+  const predictions = response.predictions?.filter(({ filtered }) => !filtered)
+  if (display === 'flow') return <TopicFlow key={response.id} data={data} response={{ ...response, predictions }} />
+
+  return (
+    <div className="cell-response-text markdown-text">
+      {response.predictions?.length ? (
+        <ResponseTextHeatmap
+          key={response.id}
+          response={response}
+          predictions={predictions ?? []}
+          data={data}
+          selectedTopic={data.topics[topicIndex].id}
+          selectedProbability={data.values[topicIndex][responseIndex]}
+          showHeatmap={display === 'heatmap'}
+        />
+      ) : <HighlightedResponse text={response.response} sentence={data.sentences?.[topicIndex][responseIndex]} />}
+    </div>
   )
 }
 
@@ -257,7 +300,6 @@ function MatchesToolbar({ title, display, onChange, selection = false }: {
 }
 
 export function SelectionDetails({ data, cells, onClose }: { data: Data; cells: Cell[]; onClose: () => void }) {
-  const dialog = useRef<HTMLDialogElement>(null)
   const [display, setDisplay] = useState<SelectionDisplay>('groups')
   const [activeTerms, setActiveTerms] = useState<ReadonlySet<string>>(() => new Set())
   function updateTerm(word: string, selected: boolean) {
@@ -269,47 +311,34 @@ export function SelectionDetails({ data, cells, onClose }: { data: Data; cells: 
       return next
     })
   }
-  const selectedGroups = new Set(cells.map(({ responseIndex }) => data.responses[responseIndex].group))
+  const responseIndices = [...new Set(cells.map(({ responseIndex }) => responseIndex))]
+  const selectedGroups = new Set(responseIndices.map((index) => data.responses[index].group))
   const matches = cells
     .map((cell) => sentenceMatch(data, cell))
     .filter(({ sentence }) => Boolean(sentence))
 
-  useEffect(() => {
-    dialog.current?.showModal()
-  }, [])
-
   return (
-    <dialog ref={dialog} className="cell-dialog cell-selection-dialog cell-dialog-wide"
-      aria-labelledby="selection-dialog-title" onClose={onClose}
-      onClick={(event) => {
-        if (event.target === event.currentTarget) event.currentTarget.close()
-      }}>
-      <div className="cell-dialog-content">
-        <header>
-          <h2 id="selection-dialog-title">Heatmap selection</h2>
-          <button type="button" className="cell-dialog-close" aria-label="Close" onClick={() => dialog.current?.close()}>×</button>
-        </header>
-        <MatchesToolbar title={display === 'groups' ? `Selected sentences (${matches.length})`
-          : display === 'position' ? 'Where are the topics located in the response structure?'
-          : display === 'topic-sequences' ? 'Which topics appear in the same order across responses?'
-          : 'Response comparison'}
-          display={display} selection onChange={(value) => {
-            if (value === 'list') return
-            setDisplay(value)
-          }} />
-        {display === 'groups' && cells.length > 0 && <RepresentativeSentences
-          data={data} cells={cells} activeTerms={activeTerms} onTermChange={updateTerm}
-          onClearTerms={() => setActiveTerms(new Set())} />}
-        {display === 'position' ? <>
-          <p>Compare where topics appear across selected responses, from the opening sentences to the conclusion.</p>
-          <PositionalDiagram data={data} cells={cells} />
-        </>
-          : display === 'text-heatmaps' ? <TextHeatmaps data={data} cells={cells} />
-          : display === 'topic-sequences' ? <TopicSequences data={data} responseIndices={[...new Set(cells.map(({ responseIndex }) => responseIndex))]} />
-          : selectedGroups.size ? <MatchResults data={data} matches={matches} grouped showTopics selectedGroups={selectedGroups} activeTerms={activeTerms} />
-          : <p>No matching sentences in the selected cells.</p>}
-      </div>
-    </dialog>
+    <DetailsDialog title="Heatmap selection" titleId="selection-dialog-title" wide selection onClose={onClose}>
+      <MatchesToolbar title={display === 'groups' ? `Selected sentences (${matches.length})`
+        : display === 'position' ? 'Where are the topics located in the response structure?'
+        : display === 'topic-sequences' ? 'Which topics appear in the same order across responses?'
+        : 'Response comparison'}
+        display={display} selection onChange={(value) => {
+          if (value === 'list') return
+          setDisplay(value)
+        }} />
+      {display === 'groups' && cells.length > 0 && <RepresentativeSentences
+        data={data} cells={cells} activeTerms={activeTerms} onTermChange={updateTerm}
+        onClearTerms={() => setActiveTerms(new Set())} />}
+      {display === 'position' ? <>
+        <p>Compare where topics appear across selected responses, from the opening sentences to the conclusion.</p>
+        <PositionalDiagram data={data} cells={cells} />
+      </>
+        : display === 'text-heatmaps' ? <TextHeatmaps data={data} cells={cells} />
+        : display === 'topic-sequences' ? <TopicSequences data={data} responseIndices={responseIndices} />
+        : selectedGroups.size ? <MatchResults data={data} matches={matches} grouped showTopics selectedGroups={selectedGroups} activeTerms={activeTerms} />
+        : <p>No matching sentences in the selected cells.</p>}
+    </DetailsDialog>
   )
 }
 
@@ -332,7 +361,7 @@ function RepresentativeSentences({ data, cells, activeTerms, onTermChange, onCle
 
   return (
     <details className="cell-match-filter cell-representative-sentences">
-      <summary>Representative sentences &amp; TD-IDF terms</summary>
+      <summary>Representative sentences &amp; TF-IDF terms</summary>
       <label className="cell-response-display">
         <span>Topic</span>
         <select value={topic.id} onChange={(event) => {
@@ -381,7 +410,7 @@ function RepresentativeSentences({ data, cells, activeTerms, onTermChange, onCle
 function sentenceMatch(data: Data, { topicIndex, responseIndex }: Cell) {
   return {
     topicIndex,
-    index: responseIndex,
+    responseIndex,
     value: data.values[topicIndex][responseIndex],
     sentence: data.sentences?.[topicIndex][responseIndex],
   }
@@ -396,8 +425,50 @@ function TopicMatches({ data, topicIndex, grouped }: { data: Data; topicIndex: n
   return <MatchResults data={data} matches={matches} grouped={grouped} />
 }
 
+type SentenceMatch = ReturnType<typeof sentenceMatch>
+
+function MatchList({ data, matches, showTopics, activeTerms }: {
+  data: Data
+  matches: SentenceMatch[]
+  showTopics: boolean
+  activeTerms?: ReadonlySet<string>
+}) {
+  if (showTopics) {
+    const matchesByTopic = new Map<number, SentenceMatch[]>()
+    for (const match of matches) {
+      const topicMatches = matchesByTopic.get(match.topicIndex)
+      if (topicMatches) topicMatches.push(match)
+      else matchesByTopic.set(match.topicIndex, [match])
+    }
+
+    return [...matchesByTopic].map(([topicIndex, topicMatches]) => (
+      <section key={topicIndex} className="cell-selection-topic">
+        <h4>{data.topics[topicIndex].label}</h4>
+        <MatchList data={data} matches={topicMatches} showTopics={false} activeTerms={activeTerms} />
+      </section>
+    ))
+  }
+
+  return (
+    <ul className="cell-topic-matches">
+      {matches.map(({ value, responseIndex, sentence, topicIndex }) => {
+        const { id } = data.responses[responseIndex]
+        return (
+          <li key={`${topicIndex}-${id}`}>
+            <div className="cell-match-meta">
+              <strong>{id}</strong>{' '}
+              <span className="cell-match-probability">p = {formatProbability.format(value)}</span>
+            </div>
+            {sentence && <div className="markdown-text"><MarkdownText text={sentence} terms={activeTerms} /></div>}
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
 function MatchResults({ data, matches, grouped, showTopics = false, selectedGroups, activeTerms }: {
-  data: Data; matches: ReturnType<typeof sentenceMatch>[]; grouped: boolean; showTopics?: boolean
+  data: Data; matches: SentenceMatch[]; grouped: boolean; showTopics?: boolean
   selectedGroups?: ReadonlySet<number>
   activeTerms?: ReadonlySet<string>
 }) {
@@ -406,35 +477,7 @@ function MatchResults({ data, matches, grouped, showTopics = false, selectedGrou
   const parents = useParentTopics()
   const ordered = [...matches].sort((a, b) => b.value - a.value)
 
-  const renderList = (items: typeof matches) => (
-    <ul className="cell-topic-matches">
-      {items.map(({ value, index, sentence, topicIndex }) => (
-        <li key={`${topicIndex}-${data.responses[index].id}`}>
-          <div className="cell-match-meta">
-            <strong>{data.responses[index].id}</strong>{' '}
-            <span className="cell-match-probability">p = {formatProbability.format(value)}</span>
-          </div>
-          {sentence && <div className="markdown-text"><MarkdownText text={sentence} terms={activeTerms} /></div>}
-        </li>
-      ))}
-    </ul>
-  )
-  const renderMatches = (items: typeof matches) => {
-    if (!showTopics) return renderList(items)
-    const byTopic = new Map<number, typeof matches>()
-    for (const match of items) {
-      const topicMatches = byTopic.get(match.topicIndex) ?? []
-      topicMatches.push(match)
-      byTopic.set(match.topicIndex, topicMatches)
-    }
-    return [...byTopic].map(([topicIndex, topicMatches]) => (
-      <section key={topicIndex} className="cell-selection-topic">
-        <h4>{data.topics[topicIndex].label}</h4>
-        {renderList(topicMatches)}
-      </section>
-    ))
-  }
-  if (!grouped) return renderMatches(ordered)
+  if (!grouped) return <MatchList data={data} matches={ordered} showTopics={showTopics} activeTerms={activeTerms} />
 
   const availableGroups = data.key_groups
     .map((key, group) => ({ key, group }))
@@ -503,17 +546,19 @@ function MatchResults({ data, matches, grouped, showTopics = false, selectedGrou
       {groups.length === 0 ? <p>Select a key group to show its column.</p>
         : availableTopics.length > 0 && !visibleMatches.length ? <p>No sentences match the topic filters.</p> : (
       <div className="cell-match-groups" tabIndex={0} role="region" aria-label="Matching responses by key group">
-      <table aria-label="Matching responses by key group">
-        <thead>
-          <tr>{groups.map(({ key }) => <th key={key} scope="col">{key}</th>)}</tr>
-        </thead>
-        <tbody>
-          <tr>{groups.map(({ key, group }) => {
-            const items = visibleMatches.filter(({ index }) => data.responses[index].group === group)
-            return <td key={key}>{items.length ? renderMatches(items) : <p>No matches</p>}</td>
-          })}</tr>
-        </tbody>
-      </table>
+        <table aria-label="Matching responses by key group">
+          <thead>
+            <tr>{groups.map(({ key }) => <th key={key} scope="col">{key}</th>)}</tr>
+          </thead>
+          <tbody>
+            <tr>{groups.map(({ key, group }) => {
+              const items = visibleMatches.filter(({ responseIndex }) => data.responses[responseIndex].group === group)
+              return <td key={key}>{items.length
+                ? <MatchList data={data} matches={items} showTopics={showTopics} activeTerms={activeTerms} />
+                : <p>No matches</p>}</td>
+            })}</tr>
+          </tbody>
+        </table>
       </div>
       )}
     </>

@@ -1,74 +1,88 @@
-import type { ElementContent, Root, RootContent } from 'hast'
+import type { ElementContent, Root, RootContent, Text } from 'hast'
 import type { ReactNode } from 'react'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { wordPattern } from './topic_terms'
 
-type Range = { start: number; end: number }
-const inlineTags = new Set(['a', 'br', 'code', 'del', 'em', 'img', 'span', 'strong', 'sup'])
-
-export function MarkdownText({ text, ranges = [], renderRange, terms, inline = false }: {
+type SourceRange = { start: number; end: number }
+type MarkdownTextProps = {
   text: string
-  ranges?: readonly Range[]
+  ranges?: readonly SourceRange[]
   renderRange?: (index: number, content: ReactNode, first: boolean) => ReactNode
   terms?: ReadonlySet<string>
   inline?: boolean
-}) {
-  function decorate() {
-    return (root: Root) => {
-      const seen = new Set<number>()
+}
 
-      function highlightTerms(value: string): ElementContent[] {
-        if (!terms?.size) return [{ type: 'text', value }]
-        return value.split(wordPattern).map((part, index) =>
-          index % 2 && terms.has(part.toLowerCase())
-            ? { type: 'element', tagName: 'mark', properties: { className: ['cell-term-highlight'] },
-                children: [{ type: 'text', value: part }] }
-            : { type: 'text', value: part })
-      }
+const previewInlineTags = new Set(['br', 'code', 'del', 'em', 'img', 'span', 'strong', 'sup'])
 
-      function decorateNode(node: ElementContent): ElementContent[] {
-        if (node.type === 'element') {
-          node.children = node.children.flatMap(decorateNode)
-          if (inline && (!inlineTags.has(node.tagName) || node.tagName === 'a')) {
-            node.tagName = 'span'
-            node.properties = {}
-            node.children.push({ type: 'text', value: ' ' })
-          }
-          return [node]
-        }
-        if (node.type !== 'text') return [node]
-        const start = node.position?.start.offset
-        const end = node.position?.end.offset
-        if (!renderRange || start === undefined || end === undefined) return highlightTerms(node.value)
+function highlightTerms(value: string, terms?: ReadonlySet<string>): ElementContent[] {
+  if (!terms?.size) return [{ type: 'text', value }]
+  return value.split(wordPattern).map((part, index) => {
+    const text: Text = { type: 'text', value: part }
+    return index % 2 && terms.has(part.toLowerCase())
+      ? { type: 'element', tagName: 'mark', properties: { className: ['cell-term-highlight'] }, children: [text] }
+      : text
+  })
+}
 
-        // Markdown entities, escapes and indentation can change the displayed length.
-        const exactOffset = text.slice(start, end).indexOf(node.value)
-        const offset = exactOffset < 0 ? start : start + exactOffset
-        const result: ElementContent[] = []
-        let cursor = 0
-        ranges.forEach((range, index) => {
-          if (range.end <= start || range.start >= end) return
-          const left = Math.max(cursor, range.start - offset)
-          const right = range.end >= end ? node.value.length : Math.min(node.value.length, range.end - offset)
-          if (right <= left) return
-          if (left > cursor) result.push(...highlightTerms(node.value.slice(cursor, left)))
-          result.push({
-            type: 'element', tagName: 'span',
-            properties: { dataRangeIndex: index, dataRangeFirst: seen.has(index) ? 'no' : 'yes' },
-            children: highlightTerms(node.value.slice(left, right)),
-          })
-          seen.add(index)
-          cursor = right
-        })
-        if (cursor < node.value.length) result.push(...highlightTerms(node.value.slice(cursor)))
-        return result
-      }
+function decorateMarkdown(
+  root: Root,
+  { text, ranges = [], renderRange, terms, inline = false }: MarkdownTextProps,
+) {
+  const seenRanges = new Set<number>()
 
-      root.children = root.children.flatMap<RootContent>((node) =>
-        node.type === 'doctype' ? [node] : decorateNode(node))
-    }
+  function decorateText({ value, position }: Text): ElementContent[] {
+    const start = position?.start.offset
+    const end = position?.end.offset
+    if (!renderRange || start === undefined || end === undefined) return highlightTerms(value, terms)
+
+    // Markdown entities, escapes and indentation can change the displayed length.
+    const exactOffset = text.slice(start, end).indexOf(value)
+    const sourceOffset = exactOffset < 0 ? start : start + exactOffset
+    const fragments: ElementContent[] = []
+    let cursor = 0
+
+    ranges.forEach((range, index) => {
+      if (range.end <= start || range.start >= end) return
+      const left = Math.max(cursor, range.start - sourceOffset)
+      const right = range.end >= end ? value.length : Math.min(value.length, range.end - sourceOffset)
+      if (right <= left) return
+
+      if (left > cursor) fragments.push(...highlightTerms(value.slice(cursor, left), terms))
+      fragments.push({
+        type: 'element',
+        tagName: 'span',
+        properties: { dataRangeIndex: index, dataRangeFirst: seenRanges.has(index) ? 'no' : 'yes' },
+        children: highlightTerms(value.slice(left, right), terms),
+      })
+      seenRanges.add(index)
+      cursor = right
+    })
+
+    if (cursor < value.length) fragments.push(...highlightTerms(value.slice(cursor), terms))
+    return fragments
   }
+
+  function decorateNode(node: ElementContent): ElementContent[] {
+    if (node.type === 'text') return decorateText(node)
+    if (node.type === 'element') {
+      node.children = node.children.flatMap(decorateNode)
+      if (inline && !previewInlineTags.has(node.tagName)) {
+        node.tagName = 'span'
+        node.properties = {}
+        node.children.push({ type: 'text', value: ' ' })
+      }
+    }
+    return [node]
+  }
+
+  root.children = root.children.flatMap<RootContent>((node) =>
+    node.type === 'doctype' ? [node] : decorateNode(node))
+}
+
+export function MarkdownText(props: MarkdownTextProps) {
+  const { text, renderRange } = props
+  const decorate = () => (root: Root) => decorateMarkdown(root, props)
 
   return (
     <Markdown remarkPlugins={[remarkGfm]} rehypePlugins={[decorate]} skipHtml components={{
