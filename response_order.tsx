@@ -5,20 +5,41 @@ export function usesSortTopic(order: string) {
   return order === 'probability' || order === 'first-occurrence'
 }
 
-export function orderResponses(data: Data, indices: number[], order: string, topicIndex: number) {
-  const topicId = data.topics[topicIndex]?.id
-  const scores = new Map(indices.map((index) => {
-    const predictions = data.responses[index].predictions ?? []
-    let score = 0
-    if (order === 'probability') score = -(data.values[topicIndex]?.[index] ?? 0)
-    if (order === 'coverage') score = -new Set(predictions.map(({ topic }) => topic).filter((id) => id !== -1)).size
-    if (order === 'first-occurrence') {
-      const first = predictions.findIndex(({ topic }) => topic === topicId)
-      score = first < 0 ? Infinity : first / predictions.length
+function responseSortKey(data: Data, order: string, topicIndex: number): (responseIndex: number) => number {
+  switch (order) {
+    case 'probability': {
+      const probabilities = data.values[topicIndex]
+      return (responseIndex) => -(probabilities?.[responseIndex] ?? 0)
     }
-    return [index, score] as const
-  }))
-  return sort(indices, (index) => data.responses[index].group, (index) => scores.get(index)!, (index) => index)
+    case 'coverage':
+      return (responseIndex) => {
+        const predictions = data.responses[responseIndex].predictions ?? []
+        const assignedTopics = new Set<number>()
+        for (const { topic } of predictions) {
+          if (topic !== -1) assignedTopics.add(topic)
+        }
+        return -assignedTopics.size
+      }
+    case 'first-occurrence': {
+      const topicId = data.topics[topicIndex]?.id
+      return (responseIndex) => {
+        const predictions = data.responses[responseIndex].predictions ?? []
+        const firstSentence = predictions.findIndex(({ topic }) => topic === topicId)
+        return firstSentence === -1 ? Infinity : firstSentence / predictions.length
+      }
+    }
+    default:
+      return () => 0
+  }
+}
+
+export function orderResponses(data: Data, indices: number[], order: string, topicIndex: number): number[] {
+  return sort(
+    indices,
+    (responseIndex) => data.responses[responseIndex].group,
+    responseSortKey(data, order, topicIndex),
+    (responseIndex) => responseIndex,
+  )
 }
 
 export function ResponseOrderOptions({ hasPredictions }: { hasPredictions: boolean }) {
