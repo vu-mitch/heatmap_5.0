@@ -1,5 +1,6 @@
 import { ParentTopicLegend, parentTopicColor, parentTopicIndex, useParentTopics } from './parent_topics'
-import { useState } from 'react'
+import { group, scaleLinear, select } from 'd3'
+import { useLayoutEffect, useRef, useState } from 'react'
 import type { Cell } from './cell_details'
 import type { Data } from './load_data'
 import { SentenceTooltip, type SentenceHover } from './sentence_tooltip'
@@ -18,29 +19,30 @@ export function PositionalDiagram({ data, cells, transition }:
   const [[start, end], setRange] = useState<[number, number]>([0, 100])
   const [hover, setHover] = useState<SentenceHover | null>(null)
   const parents = useParentTopics()
+  const ticksRef = useRef<HTMLDivElement>(null)
+  const groupsRef = useRef<HTMLDivElement>(null)
 
   const allTopics = scope === 'all'
   const chosenParentMode = scope === 'chosen-parents'
   const parentMode = scope === 'parent' || chosenParentMode
 
-  const ticks = [0, 25, 50, 75, 100].filter((tick) => tick >= start && tick <= end) 
-  // 
+  const position = scaleLinear([start, end], [0, 100]).clamp(true)
+  const ticks = [0, 25, 50, 75, 100].filter((tick) => tick >= start && tick <= end)
+  if (ticks.length === 2) ticks.splice(1, 0, (start + end) / 2)
   const selectedTopics = new Set(transition?.topics ?? cells.map(({ topicIndex }) => data.topics[topicIndex].id))
   const chosenParents = new Set([...selectedTopics].map(parentTopicIndex))
   const indices = transition ? [...transition.responses.keys()] : [...new Set(cells.map((cell) => cell.responseIndex))]
 
-  const responses = orderResponses(data, indices, responseOrder, sortTopic)
+  const orderedIndices: number[] = orderResponses(data, indices, responseOrder, sortTopic)
+  const responses = orderedIndices
     .map((index) => ({ ...data.responses[index], highlighted: transition?.responses.get(index) }))
 
   const visibleResponses = responses.map((response) => {
     const predictions = response.predictions ?? []
-    // Filter predictions to only include those that are within the selected range
-    // if start = 0 and end = 100: [ { prediction: p0, index: 0, width: 25 }, { prediction: p1, index: 1, width: 25 },
-    // { prediction: p2, index: 2, width: 25 }, { prediction: p3, index: 3, width: 25 },
     const segments = predictions.flatMap((prediction, index) => {
-      const left = Math.max(start, index * 100 / predictions.length)
-      const right = Math.min(end, (index + 1) * 100 / predictions.length)
-      return right > left ? [{ prediction, index, width: (right - left) / (end - start) * 100 }] : []
+      const left = position(index * 100 / predictions.length)
+      const right = position((index + 1) * 100 / predictions.length)
+      return right > left ? [{ prediction, index, width: right - left }] : []
     })
     return { ...response, segments }
   })
@@ -66,6 +68,99 @@ export function PositionalDiagram({ data, cells, transition }:
       return next
     })
   }
+
+  useLayoutEffect(() => {
+    if (!ticksRef.current || !groupsRef.current) return
+
+    select(ticksRef.current).selectAll<HTMLSpanElement, number>('span')
+      .data(ticks, (tick) => tick)
+      .join('span')
+      .text((tick) => `${tick}%`)
+
+    const responsesByGroup = group(visibleResponses, (response) => response.group)
+    const groups = data.key_groups.flatMap((label, index) => {
+      const rows = responsesByGroup.get(index)
+      return rows?.length ? [{ index, label, rows }] : []
+    })
+
+    const sections = select(groupsRef.current).selectAll<HTMLElement, (typeof groups)[number]>('section')
+      .data(groups, ({ index }) => index)
+      .join((enter) => {
+        const section = enter.append('section').attr('class', 'position-group')
+        section.append('h4')
+        return section
+      })
+      .attr('aria-label', ({ label }) => label)
+
+    sections.select('h4').text(({ label }) => label)
+
+    type Response = (typeof visibleResponses)[number]
+    type Segment = Response['segments'][number]
+
+    const rows = sections.selectAll<HTMLDivElement, Response>('div.position-row')
+      .data(({ rows }) => rows, ({ id }) => id)
+      .join((enter) => {
+        const row = enter.append('div').attr('class', 'position-row')
+        row.append('strong')
+        row.append('div').attr('class', 'position-track')
+        return row
+      })
+
+    rows.select('strong').text(({ id }) => id)
+    rows.select<HTMLDivElement>('div.position-track').each(function (response) {
+      const track = select(this)
+      track.selectAll('small')
+        .data(response.segments.length ? [] : ['No sentence predictions'])
+        .join('small')
+        .text((message) => message)
+
+      const segments = track.selectAll<HTMLButtonElement | HTMLSpanElement, Segment>('.position-segment')
+        .data(response.segments, ({ prediction, index }) => `${index}:${Boolean(prediction.filtered)}`)
+        .join((enter) => enter.append(({ prediction }) =>
+          prediction.filtered ? document.createElement('span') : document.createElement('button'),
+        ).attr('class', 'position-segment'))
+        .style('flex', ({ width }) => `0 0 ${width}%`)
+
+      segments.filter<HTMLButtonElement>('button').each(function ({ prediction, index }) {
+        const { topic, probability } = prediction
+        const parent = parentMode && topic !== -1 ? parentTopicIndex(topic) : null
+        const outsideScope = chosenParentMode && parent !== null && !chosenParents.has(parent)
+        const hidden = parent === null ? topicOverrides.get(topic) === false : parents.hidden.has(parent)
+        const visible = transition
+          ? response.highlighted?.has(index) ?? false
+          : parent === null ? isVisible(topic) : !outsideScope && !hidden
+        const hue = visible ? (parent === null ? topicColors.get(topic) : parentTopicColor(topic)) : undefined
+        const appearance = hidden ? 'position-hidden' : topic === -1 ? 'position-unassigned' : 'position-other'
+
+        function showPointerTooltip(event: PointerEvent) {
+          setHover({ response, prediction, x: event.clientX, y: event.clientY })
+        }
+
+        select(this)
+          .attr('type', 'button')
+          .attr('class', `position-segment ${appearance}`)
+          .attr('aria-pressed', transition ? null : String(visible))
+          .attr('aria-disabled', outsideScope ? 'true' : null)
+          .attr('aria-label', `Sentence ${index + 1} · ${labels.get(topic) ?? 'Unassigned'}${topic === -1 ? '' : ` · p = ${probability}`}`)
+          .attr('aria-describedby', hover?.prediction === prediction ? 'sentence-probability-tooltip' : null)
+          .style('background', hue ? `color-mix(in srgb, ${hue} ${40 + probability * 60}%, white)` : '')
+          .on('click', () => {
+            if (transition || outsideScope) return
+            if (parent === null) toggleTopic(topic)
+            else {
+              setHover(null)
+              parents.toggle(parent)
+            }
+          })
+          .on('pointerenter pointermove', showPointerTooltip)
+          .on('pointerleave blur', () => setHover(null))
+          .on('focus', function () {
+            const bounds = this.getBoundingClientRect()
+            setHover({ response, prediction, x: bounds.left, y: bounds.bottom })
+          })
+      })
+    })
+  })
 
   return (
     <section className="position-diagram" aria-label="Sentence position by response">
@@ -136,87 +231,10 @@ export function PositionalDiagram({ data, cells, transition }:
           <span>Response</span>
           <div>
             <span className="position-axis-title">Position in response</span>
-            <div className="position-ticks">{(ticks.length === 2 ? [start, (start + end) / 2, end] : ticks)
-              .map((tick) => <span key={tick}>{tick}%</span>)}</div>
+            <div className="position-ticks" ref={ticksRef} />
           </div>
         </div>
-        {data.key_groups.map((group, index) => {
-          const groupResponses = visibleResponses.filter((response) => response.group === index)
-          if (!groupResponses.length) return null
-          return (
-            <section key={group} aria-label={group} className="position-group">
-              <h4>{group}</h4>
-              {groupResponses.map((response) => (
-                <div className="position-row" key={response.id}>
-                  <strong>{response.id}</strong>
-                  <div className="position-track">
-                    {response.segments.length === 0 && <small>No sentence predictions</small>}
-                    {response.segments.map(({ prediction, index: sentenceIndex, width }) => {
-                      const flex = `0 0 ${width}%`
-                      if (prediction.filtered) {
-                        return <span key={prediction.start} style={{ flex }} />
-                      }
-
-                      const { topic, probability } = prediction
-                      const parent = parentMode && topic !== -1 ? parentTopicIndex(topic) : null
-                      const outsideScope = chosenParentMode && parent !== null && !chosenParents.has(parent)
-                      const hidden = parent === null ? topicOverrides.get(topic) === false : parents.hidden.has(parent)
-
-                      let visible: boolean
-
-                      if (transition) {
-                        visible = response.highlighted?.has(sentenceIndex) ?? false
-                      } else if (parent === null) {
-                        visible = isVisible(topic)
-                      } else {
-                        visible = !outsideScope && !hidden
-                      }
-
-                      const hue = visible ? (parent === null ? topicColors.get(topic) : parentTopicColor(topic)) : undefined
-
-                      function showPointerTooltip(event: React.PointerEvent<HTMLButtonElement>) {
-                        setHover({
-                          response,
-                          prediction,
-                          x: event.clientX,
-                          y: event.clientY,
-                        })
-                      }
-
-                      return (
-                        <button key={prediction.start} type="button" aria-pressed={transition ? undefined : visible} aria-disabled={outsideScope || undefined}
-                          className={hidden ? 'position-hidden' : topic === -1 ? 'position-unassigned' : 'position-other'}
-                          style={{
-                            flex,
-                            background: hue ? `color-mix(in srgb, ${hue} ${40 + probability * 60}%, white)` : undefined,
-                          }}
-                          aria-label={`Sentence ${sentenceIndex + 1} · ${labels.get(topic) ?? 'Unassigned'}${topic === -1 ? '' : ` · p = ${probability}`}`}
-                          aria-describedby={hover?.prediction === prediction ? 'sentence-probability-tooltip' : undefined}
-                          onClick={() => {
-                            if (transition || outsideScope) return
-                            if (parent === null) toggleTopic(topic)
-                            else {
-                              setHover(null)
-                              parents.toggle(parent)
-                            }
-                          }}
-                          onPointerEnter={showPointerTooltip}
-                          onPointerMove={showPointerTooltip}
-                          onPointerLeave={() => setHover(null)}
-                          onFocus={(event) => {
-                            const bounds = event.currentTarget.getBoundingClientRect()
-                            setHover({ response, prediction, x: bounds.left, y: bounds.bottom })
-                          }}
-                          onBlur={() => setHover(null)}
-                        />
-                      )
-                    })}
-                  </div>
-                </div>
-              ))}
-            </section>
-          )
-        })}
+        <div ref={groupsRef} />
       </div>
       {hover && <SentenceTooltip hover={hover} data={data} />}
     </section>
