@@ -1,6 +1,5 @@
 import { MarkdownText } from './markdown_text'
 import { PARENT_TOPICS, parentTopicIndex } from './parent_topics'
-// Topic labels beside each row of probabilities.
 import * as d3 from 'd3'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { drawCanvas } from './canvas'
@@ -11,8 +10,11 @@ import { color, prob_format, type Data } from './load_data'
 const LEFT = 255
 const TOP = 28 // Leave room for group titles above the first row.
 const RIGHT = 70
-const ROW = 16
+const CELL_WIDTH = 8
+const ROW_HEIGHT = 16
 const GAP = 6
+const LABEL_FONT = '11px system-ui, sans-serif'
+const EMPHASIZED_LABEL_FONT = `700 ${LABEL_FONT}`
 type HeatmapView = 'responses' | 'topic-local' | 'topic-global' | 'group-local' | 'group-global'
 
 function meanProbability(values: Data['values'], topics: number[], responses: number[]) {
@@ -46,10 +48,31 @@ function offsets(items: number[], size: number, block: (item: number) => number)
   })
 }
 
-// find index of last starting position that is <= position, or 0 if negative
-// necessary since we deal with blocks
+// Gaps between cells make the starting offsets uneven.
 const indexAt = (positions: number[], position: number) =>
   Math.max(0, d3.bisectRight(positions, position) - 1)
+
+function filterProbabilities(data: Data, minProbability: number, maxProbability: number): Data {
+  if (minProbability === 0 && maxProbability === 1) return data
+  const inRange = (value: number) => value >= minProbability && value <= maxProbability
+  const values = data.values.map((row) => row.map((value) => inRange(value) ? value : NaN))
+  const topicIndices = new Map(data.topics.map(({ id }, index) => [id, index]))
+  return {
+    ...data,
+    values,
+    sentences: data.sentences?.map((row, topic) =>
+      row.map((sentence, response) => Number.isFinite(values[topic][response]) ? sentence : null)),
+    responses: data.responses.map((response, index) => ({
+      ...response,
+      predictions: response.predictions?.map((prediction) => {
+        const topicIndex = topicIndices.get(prediction.topic)
+        return topicIndex !== undefined && !Number.isFinite(values[topicIndex][index])
+          ? { ...prediction, topic: -1, probability: 0, filtered: true }
+          : prediction
+      }),
+    })),
+  }
+}
 
 export function Heatmap({ data }: { data: Data }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -60,32 +83,13 @@ export function Heatmap({ data }: { data: Data }) {
   const selectParentRowsRef = useRef<((parent: number, additive: boolean) => void) | null>(null)
   const [selectedCell, setSelectedCell] = useState<Cell | null>(null)
   const [selectionDetails, setSelectionDetails] = useState<{ cells: Cell[]; compareResponses?: boolean } | null>(null)
-  // filter option
   const [selectedGroups, setSelectedGroups] = useState<number[]>([])
   const [[minProbability, maxProbability], setProbabilityRange] = useState<[number, number]>([0, 1])
-  const evaluationData = useMemo(() => {
-    if (minProbability === 0 && maxProbability === 1) return data
-    const inRange = (value: number) => value >= minProbability && value <= maxProbability
-    const values = data.values.map((row) => row.map((value) => inRange(value) ? value : NaN))
-    const topicIndices = new Map(data.topics.map(({ id }, index) => [id, index]))
-    return {
-      ...data,
-      values,
-      sentences: data.sentences?.map((row, topic) =>
-        row.map((sentence, response) => Number.isFinite(values[topic][response]) ? sentence : null)),
-      responses: data.responses.map((response, index) => ({
-        ...response,
-        predictions: response.predictions?.map((prediction) => {
-          const topicIndex = topicIndices.get(prediction.topic)
-          return topicIndex !== undefined && !Number.isFinite(values[topicIndex][index])
-            ? { ...prediction, topic: -1, probability: 0, filtered: true }
-            : prediction
-        }),
-      })),
-    }
-  }, [data, minProbability, maxProbability])
-  
-  const CELL = 8
+  const evaluationData = useMemo(
+    () => filterProbabilities(data, minProbability, maxProbability),
+    [data, minProbability, maxProbability],
+  )
+
   const [topicOrder, setTopicOrder] = useState('id')
   const [sortTopicsByMean, setSortTopicsByMean] = useState(false)
   const [heatmapView, setHeatmapView] = useState<HeatmapView>('responses')
@@ -98,7 +102,7 @@ export function Heatmap({ data }: { data: Data }) {
   const parentIds = useMemo(() => data.topics.map(({ id }) =>
     parentTopicIndex(id)), [data.topics])
   const rowGroups = showParents ? parentIds : showClusters ? data.topic_cluster_ids : undefined
-  const columns = useMemo(() => {
+  const columns = useMemo<number[]>(() => {
     const clusteredOrder = responseOrder === 'cluster'
       ? data.clustered_response_indices
       : undefined
@@ -109,10 +113,10 @@ export function Heatmap({ data }: { data: Data }) {
   const groupTopics = heatmapView.startsWith('group-')
   const groupName = showParents ? 'Parent topic' : 'Cluster'
   const allResponses = useMemo(() => d3.range(data.responses.length), [data.responses.length])
-  const rows = useMemo(() => {
+  const rows = useMemo<number[]>(() => {
     const indices = showClusters ? data.clustered_topic_indices : d3.range(data.topics.length)
     const ordered = showParents ? d3.sort(indices, (index) => parentIds[index]) : indices
-    const blocks = rowGroups ? d3.groups(ordered, (index) => rowGroups[index]).map(([, block]) => block) : [ordered]
+    const blocks = rowGroups ? Array.from(d3.group(ordered, (index) => rowGroups[index]).values()) : [ordered]
     if (!sortTopicsByMean) return blocks.flat()
     const responses = isGlobal ? allResponses : columns
     return blocks.flatMap((block) => d3.sort(block, (index) => {
@@ -130,17 +134,17 @@ export function Heatmap({ data }: { data: Data }) {
     { value: 'group-global', label: `${groupName} mean across all prompt groups` },
   )
   const viewIndex = views.findIndex(({ value }) => value === heatmapView)
-  
-  const x = offsets(columns, CELL, (response) => data.responses[response].group)
-  const y = offsets(rows, ROW, (topic) => rowGroups?.[topic] ?? 0)
-  const plotWidth = (x.at(-1) ?? -CELL) + CELL
-  const plotHeight = (y.at(-1) ?? -ROW) + ROW
+
+  const x = offsets(columns, CELL_WIDTH, (response) => data.responses[response].group)
+  const y = offsets(rows, ROW_HEIGHT, (topic) => rowGroups?.[topic] ?? 0)
+  const plotWidth = (x.at(-1) ?? -CELL_WIDTH) + CELL_WIDTH
+  const plotHeight = (y.at(-1) ?? -ROW_HEIGHT) + ROW_HEIGHT
 
   useEffect(() => {
+    if (!canvasRef.current || !tipRef.current || !tipHeadingRef.current) return
     const canvas = canvasRef.current
     const tip = tipRef.current
     const tipHeading = tipHeadingRef.current
-    if (canvas === null || tip === null || tipHeading === null) return
     type Point = { px: number; py: number }
     let drag: { pointerId: number; start: Point; moved: boolean; additive: boolean } | undefined
     const selection = selectionRef.current
@@ -163,16 +167,7 @@ export function Heatmap({ data }: { data: Data }) {
       return hasIncludedCell
     }
 
-    // column blocks for group titles
-    // filter: columns already filtered by selectedGroups    
-    // items: [0, [{ col_idx: 0, group: 0 }, /* ... */ { col_idx: 29, group: 0 }]],
-    const items = columns.map((response, col_idx) => {
-      return {
-        col_idx: col_idx,
-        group: data.responses[response].group,
-      }
-    })
-    const groups = d3.groups(items, item => item.group)
+    const groups = d3.groups(d3.range(columns.length), (index) => data.responses[columns[index]].group)
     const groupLabels = new Map<number, { center: number; width: number }>()
     const showMeans = heatmapView !== 'responses'
     const topicBlocks = groupTopics && rowGroups
@@ -182,8 +177,8 @@ export function Heatmap({ data }: { data: Data }) {
       ? [{ label: 'All prompt groups', indices: d3.range(columns.length), responses: allResponses }]
       : groups.map(([group, members]) => ({
         label: data.key_groups[group],
-        indices: members.map(({ col_idx }) => col_idx),
-        responses: members.map(({ col_idx }) => columns[col_idx]),
+        indices: members,
+        responses: members.map((index) => columns[index]),
       }))
     const meanTiles = showMeans && columns.length ? topicBlocks.flatMap((indices) => {
       const topic = rows[indices[0]]
@@ -192,27 +187,25 @@ export function Heatmap({ data }: { data: Data }) {
         ? showParents ? PARENT_TOPICS[group].label : `Cluster ${group + 1}`
         : data.topics[topic].label
       const top = y[indices[0]]
-      const height = y[indices[indices.length - 1]] + ROW - 1 - top
+      const height = y[indices[indices.length - 1]] + ROW_HEIGHT - 1 - top
       const topics = indices.map((index) => rows[index])
       return promptBlocks.map(({ label: prompt, indices, responses }) => {
         const left = x[indices[0]]
-        const width = x[indices[indices.length - 1]] + CELL - left
+        const width = x[indices[indices.length - 1]] + CELL_WIDTH - left
         return { label, prompt, top, height, left, width,
           ...meanProbability(evaluationData.values, topics, responses) }
       })
     }) : []
     type MeanTile = (typeof meanTiles)[number]
 
-    // allow drawing with an optional hovered cell
-    function draw(active?: { i: number; col_idx: number }, preview?: { left: number; top: number; right: number; bottom: number }, activeMean?: MeanTile) {
-      const canv = canvasRef.current
-      if (canv === null) return
+    type PlotCell = { rowIndex: number; columnIndex: number }
+    type SelectionBounds = { left: number; top: number; right: number; bottom: number }
 
-    drawCanvas(canv, LEFT + plotWidth + RIGHT, TOP + plotHeight + 10, (context) => {
-      context.font = '11px system-ui, sans-serif'
+    function drawRows(context: CanvasRenderingContext2D) {
+      context.font = LABEL_FONT
       context.textAlign = 'right'
       context.textBaseline = 'middle'
-      context.fillStyle = '#212529' 
+      context.fillStyle = '#212529'
 
       const selectedTopics = new Set<number>()
       if (showMeans && selection.size) {
@@ -226,38 +219,40 @@ export function Heatmap({ data }: { data: Data }) {
         const rowY = TOP + y[i]
         if (selectedTopics.has(topic)) {
           context.fillStyle = '#ffeb0080'
-          context.fillRect(0, rowY, LEFT - 10, ROW - 1)
+          context.fillRect(0, rowY, LEFT - 10, ROW_HEIGHT - 1)
         }
         context.fillStyle = '#212529'
-        context.font = !showMeans && topic === highlightedSortTopic ? '700 11px system-ui, sans-serif' : '11px system-ui, sans-serif'
-        context.fillText(data.topics[topic].label, LEFT - 12, rowY + ROW / 2)
+        context.font = !showMeans && topic === highlightedSortTopic ? EMPHASIZED_LABEL_FONT : LABEL_FONT
+        context.fillText(data.topics[topic].label, LEFT - 12, rowY + ROW_HEIGHT / 2)
 
         if (rowGroups) {
           context.fillStyle = d3.schemeDark2[rowGroups[topic]]
-          context.fillRect(LEFT - 8, rowY, 4, ROW - 1)
+          context.fillRect(LEFT - 8, rowY, 4, ROW_HEIGHT - 1)
         }
 
         if (showMeans) return
-        columns.forEach((response, col_idx) => {
+        columns.forEach((response, columnIndex) => {
           if (!isIncluded({ topicIndex: topic, responseIndex: response })) return
           context.fillStyle = color(data.values[topic][response])
-          context.fillRect(LEFT + x[col_idx], rowY, CELL, ROW - 1)
+          context.fillRect(LEFT + x[columnIndex], rowY, CELL_WIDTH, ROW_HEIGHT - 1)
           if (selection.has(cellKey({ topicIndex: topic, responseIndex: response }))) {
             context.fillStyle = '#ffeb0080'
-            context.fillRect(LEFT + x[col_idx], rowY, CELL, ROW - 1)
+            context.fillRect(LEFT + x[columnIndex], rowY, CELL_WIDTH, ROW_HEIGHT - 1)
             context.strokeStyle = '#dbad00'
             context.lineWidth = 0.5
-            context.strokeRect(LEFT + x[col_idx] + 0.5, rowY + 0.5, CELL - 1, ROW - 2)
+            context.strokeRect(LEFT + x[columnIndex] + 0.5, rowY + 0.5, CELL_WIDTH - 1, ROW_HEIGHT - 2)
           }
         })
       })
+    }
 
+    function drawMeans(context: CanvasRenderingContext2D, activeMean?: MeanTile) {
       meanTiles.forEach((tile) => {
         const { left, top, width, height, mean } = tile
         context.fillStyle = color(mean)
         context.fillRect(LEFT + left, TOP + top, width, height)
         const label = meanLabel(mean)
-        context.font = '11px system-ui, sans-serif'
+        context.font = LABEL_FONT
         context.textAlign = 'center'
         context.textBaseline = 'middle'
         context.fillStyle = mean >= 0.6 ? '#fff' : '#212529'
@@ -270,301 +265,302 @@ export function Heatmap({ data }: { data: Data }) {
         context.lineWidth = 1
         context.strokeRect(LEFT + activeMean.left + 0.5, TOP + activeMean.top + 0.5, activeMean.width - 1, activeMean.height - 1)
       }
-      
-      // group titles above the heatmap
-      context.font = '11px system-ui, sans-serif'
+    }
+
+    function drawGroupLabels(context: CanvasRenderingContext2D) {
+      context.font = LABEL_FONT
       context.textAlign = 'center'
       context.textBaseline = 'alphabetic'
       context.fillStyle = '#000'
 
       groups.forEach(([group, members]) => {
-        const center = (x[members[0].col_idx] + x[members[members.length - 1].col_idx] + CELL) / 2
-        
+        const center = (x[members[0]] + x[members[members.length - 1]] + CELL_WIDTH) / 2
+
         const label = data.key_groups[group]
-        const fullySelected = !showMeans && isGroupSelected(members.map(({ col_idx }) => columns[col_idx]))
-        context.font = fullySelected ? '700 11px system-ui, sans-serif' : '11px system-ui, sans-serif'
+        const fullySelected = !showMeans && isGroupSelected(members.map((index) => columns[index]))
+        context.font = fullySelected ? EMPHASIZED_LABEL_FONT : LABEL_FONT
         groupLabels.set(group, { center, width: context.measureText(label).width })
         context.fillText(label, LEFT + center, TOP - 8)
       })
-      
-      if (active) {
-        const cellX = LEFT + x[active.col_idx]
-        const cellY = TOP + y[active.i]
-        context.strokeStyle = '#212529'
-        context.lineWidth = 1
-        context.strokeRect(LEFT, cellY, plotWidth, ROW - 1)
-        context.strokeRect(cellX, TOP, CELL, plotHeight)
-        context.lineWidth = 2.5
-        context.strokeRect(cellX, cellY, CELL, ROW - 1)
-      }
-      if (preview) {
-        const { left, top, right, bottom } = preview
-        context.fillStyle = '#ffeb0040'
-        context.strokeStyle = '#dbad00'
-        context.strokeRect(LEFT + left, TOP + top, right - left, bottom - top)
-      }
-    })
-  }
-  // draw initial heatmap without any hovered cell
-  draw()
-  tip.style.display = 'none'
+    }
 
-  function hideHover() {
+    function draw(active?: PlotCell, preview?: SelectionBounds, activeMean?: MeanTile) {
+      drawCanvas(canvas, LEFT + plotWidth + RIGHT, TOP + plotHeight + 10, (context) => {
+        drawRows(context)
+        drawMeans(context, activeMean)
+        drawGroupLabels(context)
+        if (active) {
+          const cellX = LEFT + x[active.columnIndex]
+          const cellY = TOP + y[active.rowIndex]
+          context.strokeStyle = '#212529'
+          context.lineWidth = 1
+          context.strokeRect(LEFT, cellY, plotWidth, ROW_HEIGHT - 1)
+          context.strokeRect(cellX, TOP, CELL_WIDTH, plotHeight)
+          context.lineWidth = 2.5
+          context.strokeRect(cellX, cellY, CELL_WIDTH, ROW_HEIGHT - 1)
+        }
+        if (preview) {
+          const { left, top, right, bottom } = preview
+          context.fillStyle = '#ffeb0040'
+          context.strokeStyle = '#dbad00'
+          context.strokeRect(LEFT + left, TOP + top, right - left, bottom - top)
+        }
+      })
+    }
+
     draw()
-    const tip = tipRef.current
-    if (tip !== null) tip.style.display = 'none'
-  }
+    tip.style.display = 'none'
 
-  function pointerPosition(event: MouseEvent) {
-    if (!canvas) throw new Error('Heatmap canvas is unavailable')
-    const bounds = canvas.getBoundingClientRect()
-    const scaleX = (LEFT + plotWidth + RIGHT) / bounds.width
-    const scaleY = (TOP + plotHeight + 10) / bounds.height
-    // pointer position relative to the heatmap (not the canvas)
-    const px = (event.clientX - bounds.left) * scaleX - LEFT
-    const py = (event.clientY - bounds.top) * scaleY - TOP
-    return { px, py }
-  }
-
-  function highlightCells(topicIndices: number[], responseIndices: number[], additive: boolean) {
-    if (!topicIndices.length || !responseIndices.length) return
-    if (!additive) selection.clear()
-    for (const topicIndex of topicIndices) {
-      for (const responseIndex of responseIndices) {
-        const cell = { topicIndex, responseIndex }
-        if (isIncluded(cell)) selection.set(cellKey(cell), cell)
-      }
+    function hideHover() {
+      draw()
+      tip.style.display = 'none'
     }
-    hideHover()
-  }
 
-  function highlightTopicRow(event: MouseEvent) {
-    if (showMeans) return
-    const { px, py } = pointerPosition(event)
-    if (event.button !== 0 || px >= 0 || py < 0 || py >= plotHeight) return
-    const row = indexAt(y, py)
-    if (py < y[row] + ROW - 1) highlightCells([rows[row]], columns, event.metaKey || event.ctrlKey)
-  }
+    function pointerPosition(event: MouseEvent) {
+      const bounds = canvas.getBoundingClientRect()
+      const scaleX = (LEFT + plotWidth + RIGHT) / bounds.width
+      const scaleY = (TOP + plotHeight + 10) / bounds.height
+      // pointer position relative to the heatmap (not the canvas)
+      const px = (event.clientX - bounds.left) * scaleX - LEFT
+      const py = (event.clientY - bounds.top) * scaleY - TOP
+      return { px, py }
+    }
 
-  function highlightKeyGroup(event: MouseEvent) {
-    if (showMeans) return
-    const { px, py } = pointerPosition(event)
-    if (event.button !== 0 || py < -23 || py > -4) return
-    const group = [...groupLabels].filter(([, { center, width }]) => Math.abs(px - center) <= width / 2 + 4)
-      .sort(([, a], [, b]) => Math.abs(px - a.center) - Math.abs(px - b.center))[0]?.[0]
-    if (group === undefined) return
-    const groupColumns = columns.filter((index) => data.responses[index].group === group)
-    const fullySelected = isGroupSelected(groupColumns)
-    if (fullySelected) {
-      for (const responseIndex of groupColumns) {
-        for (const topicIndex of rows) {
-          selection.delete(cellKey({ topicIndex, responseIndex }))
+    function highlightCells(topicIndices: number[], responseIndices: number[], additive: boolean) {
+      if (!topicIndices.length || !responseIndices.length) return
+      if (!additive) selection.clear()
+      for (const topicIndex of topicIndices) {
+        for (const responseIndex of responseIndices) {
+          const cell = { topicIndex, responseIndex }
+          if (isIncluded(cell)) selection.set(cellKey(cell), cell)
         }
       }
       hideHover()
-      return
-    }
-    highlightCells(rows, groupColumns, event.metaKey || event.ctrlKey)
-  }
-
-  function cellAt(event: PointerEvent) {
-    const { px, py } = pointerPosition(event)
-    // find the row and col indices of the hovered cell
-    const row_idx = indexAt(y, py)
-    const col_idx = indexAt(x, px)
-    // check if the pointer is actually inside the hovered cell
-    if (!(px >= 0 && py >= 0 && px < plotWidth && py < plotHeight && px < x[col_idx] + CELL && py < y[row_idx] + ROW - 1)) {
-      return null
-    }
-    const cell = { row_idx, col_idx, topicIndex: rows[row_idx], responseIndex: columns[col_idx] }
-    return isIncluded(cell) ? cell : null
-  }
-
-  function selectionBounds(start: Point, end: Point) {
-    const px = Math.max(0, Math.min(plotWidth, end.px))
-    const py = Math.max(0, Math.min(plotHeight, end.py))
-    return {
-      left: Math.min(start.px, px), right: Math.max(start.px, px),
-      top: Math.min(start.py, py), bottom: Math.max(start.py, py),
-    }
-  }
-
-  function startSelection(event: PointerEvent) {
-    if (showMeans) return
-    if (event.button !== 0 || drag) return
-    const position = pointerPosition(event)
-    if (position.px < 0 && position.py >= 0 && position.py < plotHeight) {
-      const row = indexAt(y, position.py)
-      if (position.py < y[row] + ROW - 1) setSortTopic(rows[row])
-      return
-    }
-    if (position.px < 0 || position.py < 0 || position.px >= plotWidth || position.py >= plotHeight) return
-    drag = {
-      pointerId: event.pointerId, start: position, moved: false,
-      additive: event.metaKey || event.ctrlKey,
-    }
-    canvas?.setPointerCapture(event.pointerId)
-  }
-
-  function finishSelection(event: PointerEvent) {
-    if (drag?.pointerId !== event.pointerId) return
-    const { start, moved, additive } = drag
-    drag = undefined
-    if (!moved) {
-      const cell = cellAt(event)
-      if (cell) {
-        const { topicIndex, responseIndex } = cell
-        if (additive) {
-          const key = cellKey(cell)
-          if (!selection.delete(key)) selection.set(key, { topicIndex, responseIndex })
-        } else if (selection.has(cellKey(cell))) {
-          const visibleColumns = new Set(columns)
-          setSelectionDetails({ cells: [...selection.values()].filter((item) => visibleColumns.has(item.responseIndex)) })
-        } else if (selection.size) {
-          selection.clear()
-        } else {
-          setSelectedCell({ topicIndex, responseIndex })
-        }
-      }
-      hideHover()
-      return
     }
 
-    const { left, right, top, bottom } = selectionBounds(start, pointerPosition(event))
-    const selectedColumns = columns.filter((_, index) => x[index] <= right && x[index] + CELL > left)
-    const selectedRows = rows.filter((_, index) => y[index] <= bottom && y[index] + ROW - 1 > top)
-    highlightCells(selectedRows, selectedColumns, additive)
-  }
-
-  function cancelSelection(event: PointerEvent) {
-    if (drag?.pointerId !== event.pointerId) return
-    drag = undefined
-    hideHover()
-  }
-
-  function clearSelection(event: KeyboardEvent) {
-    if (event.key !== 'Escape') return
-    if (document.querySelector('dialog[open]')) return
-    drag = undefined
-    selection.clear()
-    hideHover()
-  }
-
-  function setTooltipContent(tipHeading: HTMLDivElement, label: string, context: string, value: string, details?: string | null) {
-    const heading = document.createElement('strong')
-    heading.textContent = label
-    const subtitle = document.createElement('small')
-    subtitle.textContent = context
-    const metric = document.createElement('span')
-    metric.className = 'tooltip-value'
-    metric.textContent = value
-    tipHeading.replaceChildren(heading, subtitle, metric)
-    setTooltipSentence(details || null)
-  }
-
-  function showHover(event: PointerEvent) {
-    const tip = tipRef.current
-    if (tip === null) return
-    if (showMeans) {
+    function highlightTopicRow(event: MouseEvent) {
+      if (showMeans) return
       const { px, py } = pointerPosition(event)
-      const tile = meanTiles.find(({ left, top, width, height }) =>
-        px >= left && px < left + width && py >= top && py < top + height)
-      if (!tile) {
+      if (event.button !== 0 || px >= 0 || py < 0 || py >= plotHeight) return
+      const row = indexAt(y, py)
+      if (py < y[row] + ROW_HEIGHT - 1) highlightCells([rows[row]], columns, event.metaKey || event.ctrlKey)
+    }
+
+    function highlightKeyGroup(event: MouseEvent) {
+      if (showMeans) return
+      const { px, py } = pointerPosition(event)
+      if (event.button !== 0 || py < -23 || py > -4) return
+      const group = [...groupLabels].filter(([, { center, width }]) => Math.abs(px - center) <= width / 2 + 4)
+        .sort(([, a], [, b]) => Math.abs(px - a.center) - Math.abs(px - b.center))[0]?.[0]
+      if (group === undefined) return
+      const groupColumns = columns.filter((index) => data.responses[index].group === group)
+      const fullySelected = isGroupSelected(groupColumns)
+      if (fullySelected) {
+        for (const responseIndex of groupColumns) {
+          for (const topicIndex of rows) {
+            selection.delete(cellKey({ topicIndex, responseIndex }))
+          }
+        }
         hideHover()
         return
       }
-      draw(undefined, undefined, tile)
-      tip.style.display = 'block'
-      tip.style.left = `${LEFT + px}px`
-      tip.style.top = `${TOP + py + 16}px`
-      tip.style.transform = px > plotWidth / 2 ? 'translateX(-100%)' : 'none'
-      setTooltipContent(tipHeading!, tile.label, tile.prompt, `Mean ${tile.mean}`,
-        `${tile.count} of ${tile.totalCells} cells in range`)
-      return
+      highlightCells(rows, groupColumns, event.metaKey || event.ctrlKey)
     }
-    if (drag) {
-      if (drag.pointerId !== event.pointerId) return
-      const end = pointerPosition(event)
-      drag.moved ||= Math.hypot(end.px - drag.start.px, end.py - drag.start.py) >= 3
-      if (drag.moved) {
-        tip.style.display = 'none'
-        draw(undefined, selectionBounds(drag.start, end))
+
+    function cellAt(event: PointerEvent) {
+      const { px, py } = pointerPosition(event)
+      // find the row and col indices of the hovered cell
+      const rowIndex = indexAt(y, py)
+      const columnIndex = indexAt(x, px)
+      // check if the pointer is actually inside the hovered cell
+      if (!(px >= 0 && py >= 0 && px < plotWidth && py < plotHeight && px < x[columnIndex] + CELL_WIDTH && py < y[rowIndex] + ROW_HEIGHT - 1)) {
+        return null
       }
-      return
+      const cell = { rowIndex, columnIndex, topicIndex: rows[rowIndex], responseIndex: columns[columnIndex] }
+      return isIncluded(cell) ? cell : null
     }
-    const cell = cellAt(event)
-    if (cell === null) {
+
+    function selectionBounds(start: Point, end: Point) {
+      const px = Math.max(0, Math.min(plotWidth, end.px))
+      const py = Math.max(0, Math.min(plotHeight, end.py))
+      return {
+        left: Math.min(start.px, px), right: Math.max(start.px, px),
+        top: Math.min(start.py, py), bottom: Math.max(start.py, py),
+      }
+    }
+
+    function startSelection(event: PointerEvent) {
+      if (showMeans) return
+      if (event.button !== 0 || drag) return
+      const position = pointerPosition(event)
+      if (position.px < 0 && position.py >= 0 && position.py < plotHeight) {
+        const row = indexAt(y, position.py)
+        if (position.py < y[row] + ROW_HEIGHT - 1) setSortTopic(rows[row])
+        return
+      }
+      if (position.px < 0 || position.py < 0 || position.px >= plotWidth || position.py >= plotHeight) return
+      drag = {
+        pointerId: event.pointerId, start: position, moved: false,
+        additive: event.metaKey || event.ctrlKey,
+      }
+      canvas.setPointerCapture(event.pointerId)
+    }
+
+    function finishSelection(event: PointerEvent) {
+      if (drag?.pointerId !== event.pointerId) return
+      const { start, moved, additive } = drag
+      drag = undefined
+      if (!moved) {
+        const cell = cellAt(event)
+        if (cell) {
+          const { topicIndex, responseIndex } = cell
+          if (additive) {
+            const key = cellKey(cell)
+            if (!selection.delete(key)) selection.set(key, { topicIndex, responseIndex })
+          } else if (selection.has(cellKey(cell))) {
+            const visibleColumns = new Set(columns)
+            setSelectionDetails({ cells: [...selection.values()].filter((item) => visibleColumns.has(item.responseIndex)) })
+          } else if (selection.size) {
+            selection.clear()
+          } else {
+            setSelectedCell({ topicIndex, responseIndex })
+          }
+        }
+        hideHover()
+        return
+      }
+
+      const { left, right, top, bottom } = selectionBounds(start, pointerPosition(event))
+      const selectedColumns = columns.filter((_, index) => x[index] <= right && x[index] + CELL_WIDTH > left)
+      const selectedRows = rows.filter((_, index) => y[index] <= bottom && y[index] + ROW_HEIGHT - 1 > top)
+      highlightCells(selectedRows, selectedColumns, additive)
+    }
+
+    function cancelSelection(event: PointerEvent) {
+      if (drag?.pointerId !== event.pointerId) return
+      drag = undefined
       hideHover()
-      return
     }
 
-    const { row_idx, col_idx, topicIndex, responseIndex } = cell
-    const topic = data.topics[topicIndex]
-    const response = data.responses[responseIndex]
-    const sentence = data.sentences?.[topicIndex][responseIndex]
-    // redraws the heatmap and outlines the hovered cell
-    draw({ i: row_idx, col_idx })
+    function clearSelection(event: KeyboardEvent) {
+      if (event.key !== 'Escape') return
+      if (document.querySelector('dialog[open]')) return
+      drag = undefined
+      selection.clear()
+      hideHover()
+    }
 
-    // puts the tooltip on the left or right depending 
-    // on which half of the plot the cell is
-    const flip = x[col_idx] > plotWidth / 2
-    tip.style.display = 'block'
-    tip.style.left = `${LEFT + x[col_idx] + (flip ? -10 : CELL + 10)}px`
-    tip.style.top = `${TOP + y[row_idx] + ROW + 6}px`
-    tip.style.transform = flip ? 'translateX(-100%)' : 'none'
+    function setTooltipContent(label: string, context: string, value: string, details?: string | null) {
+      const heading = document.createElement('strong')
+      heading.textContent = label
+      const subtitle = document.createElement('small')
+      subtitle.textContent = context
+      const metric = document.createElement('span')
+      metric.className = 'tooltip-value'
+      metric.textContent = value
+      tipHeading.replaceChildren(heading, subtitle, metric)
+      setTooltipSentence(details || null)
+    }
 
-    setTooltipContent(tipHeading!, topic.label, `${response.id} · ${data.key_groups[response.group]}`,
-      `Probability ${prob_format(data.values[topicIndex][responseIndex])}`, sentence)
-  }
+    function positionTooltip(left: number, top: number, flip: boolean) {
+      tip.style.display = 'block'
+      tip.style.left = `${left}px`
+      tip.style.top = `${top}px`
+      tip.style.transform = flip ? 'translateX(-100%)' : 'none'
+    }
 
-  // redraw the heatmap when the device pixel ratio changes (e.g. zooming in/out)
-  // magnifying page vs pinching on trackpad lol
-  function currentResolution() {
-    return window.matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`)
-  }
+    function showHover(event: PointerEvent) {
+      if (showMeans) {
+        const { px, py } = pointerPosition(event)
+        const tile = meanTiles.find(({ left, top, width, height }) =>
+          px >= left && px < left + width && py >= top && py < top + height)
+        if (!tile) {
+          hideHover()
+          return
+        }
+        draw(undefined, undefined, tile)
+        positionTooltip(LEFT + px, TOP + py + 16, px > plotWidth / 2)
+        setTooltipContent(tile.label, tile.prompt, `Mean ${tile.mean}`,
+          `${tile.count} of ${tile.totalCells} cells in range`)
+        return
+      }
+      if (drag) {
+        if (drag.pointerId !== event.pointerId) return
+        const end = pointerPosition(event)
+        drag.moved ||= Math.hypot(end.px - drag.start.px, end.py - drag.start.py) >= 3
+        if (drag.moved) {
+          tip.style.display = 'none'
+          draw(undefined, selectionBounds(drag.start, end))
+        }
+        return
+      }
+      const cell = cellAt(event)
+      if (cell === null) {
+        hideHover()
+        return
+      }
 
-  let resolutionQuery = currentResolution()
+      const { rowIndex, columnIndex, topicIndex, responseIndex } = cell
+      const topic = data.topics[topicIndex]
+      const response = data.responses[responseIndex]
+      const sentence = data.sentences?.[topicIndex][responseIndex]
+      // redraws the heatmap and outlines the hovered cell
+      draw({ rowIndex, columnIndex })
 
-  function handleResolutionChange() {
-    const nextResolution = currentResolution()
-    if (nextResolution.media === resolutionQuery.media) return
+      const flip = x[columnIndex] > plotWidth / 2
+      positionTooltip(
+        LEFT + x[columnIndex] + (flip ? -10 : CELL_WIDTH + 10),
+        TOP + y[rowIndex] + ROW_HEIGHT + 6,
+        flip,
+      )
 
-    // Watch the new ratio so subsequent zoom changes also trigger a redraw.
-    resolutionQuery.removeEventListener('change', handleResolutionChange)
-    resolutionQuery = nextResolution
+      setTooltipContent(topic.label, `${response.id} · ${data.key_groups[response.group]}`,
+        `Probability ${prob_format(data.values[topicIndex][responseIndex])}`, sentence)
+    }
+
+    // Redraw the canvas when the device pixel ratio changes.
+    function currentResolution() {
+      return window.matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`)
+    }
+
+    let resolutionQuery = currentResolution()
+
+    function handleResolutionChange() {
+      const nextResolution = currentResolution()
+      if (nextResolution.media === resolutionQuery.media) return
+
+      // Watch the new ratio so subsequent zoom changes also trigger a redraw.
+      resolutionQuery.removeEventListener('change', handleResolutionChange)
+      resolutionQuery = nextResolution
+      resolutionQuery.addEventListener('change', handleResolutionChange)
+      hideHover()
+    }
+
+    const listeners = new AbortController()
+    const listenerOptions = { signal: listeners.signal }
     resolutionQuery.addEventListener('change', handleResolutionChange)
-    hideHover()
-  }
+    window.addEventListener('resize', handleResolutionChange, listenerOptions)
+    selectParentRowsRef.current = (parent, additive) => {
+      highlightCells(rows.filter((topic) => parentIds[topic] === parent), columns, additive)
+    }
+    window.addEventListener('keydown', clearSelection, listenerOptions)
+    canvas.addEventListener('pointermove', showHover, listenerOptions)
+    canvas.addEventListener('pointerleave', hideHover, listenerOptions)
+    canvas.addEventListener('pointerdown', startSelection, listenerOptions)
+    canvas.addEventListener('pointerup', finishSelection, listenerOptions)
+    canvas.addEventListener('dblclick', highlightTopicRow, listenerOptions)
+    canvas.addEventListener('click', highlightKeyGroup, listenerOptions)
+    canvas.addEventListener('lostpointercapture', cancelSelection, listenerOptions)
 
-  resolutionQuery.addEventListener('change', handleResolutionChange)
-  window.addEventListener('resize', handleResolutionChange)
-  selectParentRowsRef.current = (parent, additive) => {
-    highlightCells(rows.filter((topic) => parentIds[topic] === parent), columns, additive)
-  }
-  window.addEventListener('keydown', clearSelection)
-  canvas.addEventListener('pointermove', showHover)
-  canvas.addEventListener('pointerleave', hideHover)
-  canvas.addEventListener('pointerdown', startSelection)
-  canvas.addEventListener('pointerup', finishSelection)
-  canvas.addEventListener('dblclick', highlightTopicRow)
-  canvas.addEventListener('click', highlightKeyGroup)
-  canvas.addEventListener('lostpointercapture', cancelSelection)
-  
-  return () => {
-    resolutionQuery.removeEventListener('change', handleResolutionChange)
-    window.removeEventListener('resize', handleResolutionChange)
-    selectParentRowsRef.current = null
-    window.removeEventListener('keydown', clearSelection)
-    canvas.removeEventListener('pointermove', showHover)
-    canvas.removeEventListener('pointerleave', hideHover)
-    canvas.removeEventListener('pointerdown', startSelection)
-    canvas.removeEventListener('pointerup', finishSelection)
-    canvas.removeEventListener('dblclick', highlightTopicRow)
-    canvas.removeEventListener('click', highlightKeyGroup)
-    canvas.removeEventListener('lostpointercapture', cancelSelection)
-  }
+    return () => {
+      listeners.abort()
+      resolutionQuery.removeEventListener('change', handleResolutionChange)
 
-  }, [data, evaluationData, rows, columns, x, y, CELL, plotWidth, plotHeight, rowGroups, parentIds, highlightedSortTopic, heatmapView, groupTopics, isGlobal, allResponses, showParents])
+      selectParentRowsRef.current = null
+
+    }
+
+  }, [data, evaluationData, rows, columns, x, y, plotWidth, plotHeight, rowGroups, parentIds, highlightedSortTopic, heatmapView, groupTopics, isGlobal, allResponses, showParents])
 
   return (
     <>
