@@ -7,9 +7,10 @@ import { SentenceTooltip, type SentenceHover } from './sentence_tooltip'
 import { topicColor } from './topic_colors'
 import { orderResponses, ResponseOrderOptions, SortTopicSelect, usesSortTopic } from './response_order'
 
-export function PositionalDiagram({ data, cells, transition }: 
+export function PositionalDiagram({ data, cells, transition, showProbability = true }:
   {
   data: Data; cells: Cell[]
+  showProbability?: boolean
   transition?: { responses: ReadonlyMap<number, ReadonlySet<number>>; topics: number[] }
   }) {
   const [scope, setScope] = useState('selected')
@@ -141,9 +142,9 @@ export function PositionalDiagram({ data, cells, transition }:
           .attr('class', `position-segment ${appearance}`)
           .attr('aria-pressed', transition ? null : String(visible))
           .attr('aria-disabled', outsideScope ? 'true' : null)
-          .attr('aria-label', `Sentence ${index + 1} · ${labels.get(topic) ?? 'Unassigned'}${topic === -1 ? '' : ` · p = ${probability}`}`)
+          .attr('aria-label', `Sentence ${index + 1} · ${labels.get(topic) ?? 'Unassigned'}${showProbability && topic !== -1 ? ` · p = ${probability}` : ''}`)
           .attr('aria-describedby', hover?.prediction === prediction ? 'sentence-probability-tooltip' : null)
-          .style('background', hue ? `color-mix(in srgb, ${hue} ${40 + probability * 60}%, white)` : '')
+          .style('background', hue ? `color-mix(in srgb, ${hue} ${showProbability ? 40 + probability * 60 : 70}%, white)` : '')
           .on('click', () => {
             if (transition || outsideScope) return
             if (parent === null) toggleTopic(topic)
@@ -211,7 +212,9 @@ export function PositionalDiagram({ data, cells, transition }:
         <strong>{start}%–{end}%</strong>
       </div>
       </>}
-      {!transition && <p>One row per selected response, one block per sentence. Stronger color shows higher probability.</p>}
+      {!transition && <p>One row per selected response, one block per sentence.
+        {showProbability && ' Stronger color shows higher probability.'}
+      </p>}
       {!transition && (parentMode ? <ParentTopicLegend topics={chosenParentMode ? selectedTopics : presentTopics} hidden={parents.hidden} onToggle={(parent) => {
         setHover(null)
         parents.toggle(parent)
@@ -236,7 +239,7 @@ export function PositionalDiagram({ data, cells, transition }:
         </div>
         <div ref={groupsRef} />
       </div>
-      {hover && <SentenceTooltip hover={hover} data={data} />}
+      {hover && <SentenceTooltip hover={hover} data={data} showProbability={showProbability} />}
     </section>
   )
 }
