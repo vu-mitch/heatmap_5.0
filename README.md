@@ -55,7 +55,10 @@ For a two-topic transition, one topic labels each axis. Longer chains use the st
       <a href="docs/screenshots/heatmap8.png"><img src="docs/screenshots/heatmap8.png" alt="Selected sentences grouped under primary school and high school prompts"></a>
       <br><strong>Selected sentences.</strong> Read the sentences behind a heatmap selection alongside their topic probabilities.
     </td>
-    <td></td>
+    <td valign="top">
+      <a href="docs/screenshots/heatmap9.png"><img src="docs/screenshots/heatmap9.png" alt="Heatmap with highlighted topic ranges across three prompt groups"></a>
+      <br><strong>Heatmap selection.</strong> The yellow highlights show selected topic ranges across the primary school, high school, and older adult prompt groups.
+    </td>
   </tr>
 </table>
 
