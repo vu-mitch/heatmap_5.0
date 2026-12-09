@@ -29,6 +29,7 @@ type MatrixTopic = Topic & { color: string }
 type Prompt = { index: number; label: string }
 type PromptComparison = { first: Prompt; second: Prompt; mode: ComparisonMode }
 
+// Compare counts of a transition for two prompts, returning counts and value to use for coloring
 function compareCounts(transition: TransitionCount, { first, second, mode }: PromptComparison) {
   const firstCount = transition.countsByPrompt.get(first.index) ?? 0
   const secondCount = transition.countsByPrompt.get(second.index) ?? 0
@@ -36,6 +37,7 @@ function compareCounts(transition: TransitionCount, { first, second, mode }: Pro
   return { firstCount, secondCount, value }
 }
 
+// Describe transition in terms of counts for two prompts and comparison mode
 function describeComparison(transition: TransitionCount, comparison: PromptComparison) {
   const { first, second, mode } = comparison
   const { firstCount, secondCount, value } = compareCounts(transition, comparison)
@@ -43,11 +45,13 @@ function describeComparison(transition: TransitionCount, comparison: PromptCompa
   return `${first.label}: ${firstCount} · ${second.label}: ${secondCount} · ${measure}`
 }
 
+// Describe transition in terms of total count and number of responses
 function describeTransition({ total, sentencesByResponse }: TransitionCount) {
   const responses = sentencesByResponse.size
   return `${total} ${total === 1 ? 'transition' : 'transitions'} in ${responses} ${responses === 1 ? 'response' : 'responses'}`
 }
 
+// Collect all transitions from the given responses, returning an array of transition occurrences
 function collectTransitions(data: Data, responseIndices: number[]): TransitionOccurrence[] {
   const topicIds = new Set(data.topics.map(({ id }) => id))
   return [...new Set(responseIndices)].flatMap((responseIndex) => {
@@ -68,6 +72,7 @@ function collectTransitions(data: Data, responseIndices: number[]): TransitionOc
   })
 }
 
+// Count transitions from the given responses, returning topics and ranked transitions
 function countTransitions(data: Data, responseIndices: number[]) {
   const occurrences = collectTransitions(data, responseIndices)
   const counts: [number, number, TransitionCount][] = flatRollup(
@@ -103,6 +108,7 @@ function countTransitions(data: Data, responseIndices: number[]) {
   return { topics, ranked }
 }
 
+// Build a view of transition matrix, filtering and sorting transitions based on minimum responses and comparison mode
 function buildTransitionView(ranked: RankedTransition[], minimumResponses: number, comparison: PromptComparison | null) {
   const eligible = ranked.filter((transition) =>
     transition.sentencesByResponse.size >= minimumResponses &&
@@ -122,6 +128,7 @@ function buildTransitionView(ranked: RankedTransition[], minimumResponses: numbe
   return { visible, cells, extent }
 }
 
+// Render a transition matrix plot with topics, colored cells, and tooltips for hovered transitions
 function TransitionPlot({ topics, view, comparison, selected, onSelect }: {
   topics: MatrixTopic[]
   view: ReturnType<typeof buildTransitionView>
@@ -223,6 +230,7 @@ function TransitionPlot({ topics, view, comparison, selected, onSelect }: {
   )
 }
 
+// Render a ranking of transitions with buttons to select and expand details for each transition
 function TransitionRanking({ data, topics, transitions, comparison, active, onSelect }: {
   data: Data
   topics: MatrixTopic[]
@@ -268,6 +276,7 @@ function TransitionRanking({ data, topics, transitions, comparison, active, onSe
   )
 }
 
+// Render a transition matrix with filters for response scope, key prompts, comparison mode, and minimum responses
 export function TransitionMatrix({ data, responseIndices }: { data: Data; responseIndices: number[] }) {
   const [scope, setScope] = useState<ResponseScope>('selected')
   const [firstPrompt, setFirstPrompt] = useState<number | null>(null)

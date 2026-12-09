@@ -9,6 +9,7 @@ const TOPICS_PER_DIRECTION = 5
 const APPEARANCE_WIDTH = 1000
 const APPEARANCE_BASELINE = 92
 
+// Render chart showing where the topic appears across responses and prompt groups, with bars for probabilities above threshold
 function TopicAppearance({ data, topicIndex, onOpenResponse }: {
   data: Data
   topicIndex: number
@@ -80,6 +81,7 @@ type ClusterComparison = {
   topPositiveIndices: ReadonlySet<number>
 }
 
+// Compare given topic to all other topics, returning top positive and negative correlations and cluster information
 function compareTopics(data: Data, topicIndex: number) {
   const profile = data.values[topicIndex]
   const peers = data.topics.flatMap(({ label }, index) => index === topicIndex
@@ -106,6 +108,7 @@ const CORRELATION_TRACK_HEIGHT = 16
 const correlationX = scaleLinear([-1, 1], [0, CORRELATION_TRACK_WIDTH])
 const correlationCenter = correlationX(0)
 
+// Render a bar showing the correlation score for a topic, with color indicating positive or negative correlation
 function CorrelationBar({ topic, onOpenTopic, topPositive = false }: {
   topic: TopicCorrelation
   onOpenTopic: (index: number) => void
@@ -132,6 +135,7 @@ function CorrelationBar({ topic, onOpenTopic, topPositive = false }: {
   )
 }
 
+// Render list of topics with their correlation scores, separated into positive and negative correlations
 function TopicCorrelations({ positive, negative, onOpenTopic }: {
   positive: TopicCorrelation[]
   negative: TopicCorrelation[]
@@ -155,6 +159,7 @@ function TopicCorrelations({ positive, negative, onOpenTopic }: {
   )
 }
 
+// Render information about global cluster assignment for topic, including other topics in same cluster
 function TopicGlobalCluster({ cluster, positiveCount, onOpenTopic }: {
   cluster: ClusterComparison
   positiveCount: number
@@ -187,6 +192,7 @@ function TopicGlobalCluster({ cluster, positiveCount, onOpenTopic }: {
   )
 }
 
+// Render overview of a topic, including parent category, appearance chart, correlations, and cluster information
 export function TopicOverview({ data, correlationData, topicIndex, onOpenResponse, onOpenTopic }: {
   data: Data
   correlationData: Data
