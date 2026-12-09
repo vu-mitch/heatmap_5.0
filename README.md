@@ -1,5 +1,11 @@
 # Topic Heatmap
 
+<p align="center">
+  <img src="docs/screenshots/heatmap1.png" width="100%" alt="Topic heatmap with topics in rows and individual responses grouped by prompt in columns">
+  <br>
+  <em>Explore topic probabilities across individual responses grouped by prompt.</em>
+</p>
+
 Topic Heatmap is an interactive application for exploring how topics are distributed across text responses, where they appear within a response, and how they follow one another. The heatmap links topic assignments to the underlying sentences so you can inspect the text behind a visual pattern.
 
 ## Features
@@ -13,10 +19,45 @@ For a two-topic transition, one topic labels each axis. Longer chains use the st
 
 ## Screenshots
 
-<!-- Add screenshots to docs/screenshots/ and uncomment the corresponding image lines.
-![Topic heatmap showing topic assignments across responses](docs/screenshots/topic-heatmap.png)
-![Transition matrix showing three-topic chains](docs/screenshots/transition-matrix.png)
--->
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="docs/screenshots/heatmap2.png"><img src="docs/screenshots/heatmap2.png" alt="Pairwise transition matrix with response and prompt filters"></a>
+      <br><strong>Transition matrix.</strong> See which topics follow one another and how often each transition occurs.
+    </td>
+    <td width="50%" valign="top">
+      <a href="docs/screenshots/heatmap3.png"><img src="docs/screenshots/heatmap3.png" alt="Response cards with highlighted passages for selected parent topics"></a>
+      <br><strong>Text heatmaps.</strong> Compare responses side by side and see where selected parent topics appear in the text.
+    </td>
+  </tr>
+  <tr>
+    <td valign="top">
+      <a href="docs/screenshots/heatmap4.png"><img src="docs/screenshots/heatmap4.png" alt="Three-topic chain highlighted at different positions across 11 responses"></a>
+      <br><strong>Shared topic chains.</strong> Find a sequence that appears in multiple responses and see where it occurs in each one.
+    </td>
+    <td valign="top">
+      <a href="docs/screenshots/heatmap5.png"><img src="docs/screenshots/heatmap5.png" alt="Text Autocompletion topic details with response probabilities and Pearson correlations"></a>
+      <br><strong>Topic details.</strong> See where a topic appears and which other topics have positive or negative correlations with it.
+    </td>
+  </tr>
+  <tr>
+    <td valign="top">
+      <a href="docs/screenshots/heatmap6.png"><img src="docs/screenshots/heatmap6.png" alt="Heatmap filtered to the default and computer science prompt groups"></a>
+      <br><strong>Filtered heatmap.</strong> Focus on selected prompt groups, sort topics by mean probability, and inspect individual cells.
+    </td>
+    <td valign="top">
+      <a href="docs/screenshots/heatmap7.png"><img src="docs/screenshots/heatmap7.png" alt="Mean parent-topic probabilities for the default and computer science prompt groups"></a>
+      <br><strong>Prompt-group averages.</strong> Compare mean parent-topic probabilities across prompt groups.
+    </td>
+  </tr>
+  <tr>
+    <td valign="top">
+      <a href="docs/screenshots/heatmap8.png"><img src="docs/screenshots/heatmap8.png" alt="Selected sentences grouped under primary school and high school prompts"></a>
+      <br><strong>Selected sentences.</strong> Read the sentences behind a heatmap selection alongside their topic probabilities.
+    </td>
+    <td></td>
+  </tr>
+</table>
 
 ## Run locally
 
