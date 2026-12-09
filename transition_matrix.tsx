@@ -9,8 +9,13 @@ const CELL_SIZE = 15
 const COLUMN_LABEL_ANGLE = 60
 const RANKING_SIZE = 15
 const MIN_SHARED_RESPONSES = 2
+const comparisonLabels = {
+  difference: 'Largest differences in transition counts',
+  shared: 'Most shared transitions',
+} as const
 
 type ResponseScope = 'selected' | 'all'
+type ComparisonMode = keyof typeof comparisonLabels
 type TopicPair = { from: number; to: number }
 type HoveredTransition = TopicPair & { label: string; x: number; y: number }
 type TransitionOccurrence = TopicPair & { responseIndex: number; firstSentence: number; secondSentence: number }
@@ -22,19 +27,20 @@ type TransitionCount = {
 type RankedTransition = TopicPair & TransitionCount
 type MatrixTopic = Topic & { color: string }
 type Prompt = { index: number; label: string }
-type PromptComparison = { first: Prompt; second: Prompt }
+type PromptComparison = { first: Prompt; second: Prompt; mode: ComparisonMode }
 
-function countDifference(transition: TransitionCount, comparison: PromptComparison) {
-  return (transition.countsByPrompt.get(comparison.first.index) ?? 0)
-    - (transition.countsByPrompt.get(comparison.second.index) ?? 0)
+function compareCounts(transition: TransitionCount, { first, second, mode }: PromptComparison) {
+  const firstCount = transition.countsByPrompt.get(first.index) ?? 0
+  const secondCount = transition.countsByPrompt.get(second.index) ?? 0
+  const value = mode === 'shared' ? Math.min(firstCount, secondCount) : firstCount - secondCount
+  return { firstCount, secondCount, value }
 }
 
 function describeComparison(transition: TransitionCount, comparison: PromptComparison) {
-  const { first, second } = comparison
-  const firstCount = transition.countsByPrompt.get(first.index) ?? 0
-  const secondCount = transition.countsByPrompt.get(second.index) ?? 0
-  const difference = countDifference(transition, comparison)
-  return `${first.label}: ${firstCount} · ${second.label}: ${secondCount} · Δ ${difference > 0 ? '+' : ''}${difference}`
+  const { first, second, mode } = comparison
+  const { firstCount, secondCount, value } = compareCounts(transition, comparison)
+  const measure = mode === 'shared' ? `Shared count: ${value}` : `Δ ${value > 0 ? '+' : ''}${value}`
+  return `${first.label}: ${firstCount} · ${second.label}: ${secondCount} · ${measure}`
 }
 
 function describeTransition({ total, sentencesByResponse }: TransitionCount) {
@@ -98,12 +104,14 @@ function countTransitions(data: Data, responseIndices: number[]) {
 }
 
 function buildTransitionView(ranked: RankedTransition[], minimumResponses: number, comparison: PromptComparison | null) {
-  const eligible = ranked.filter(({ sentencesByResponse }) => sentencesByResponse.size >= minimumResponses)
+  const eligible = ranked.filter((transition) =>
+    transition.sentencesByResponse.size >= minimumResponses &&
+    (comparison?.mode !== 'shared' || compareCounts(transition, comparison).value > 0))
   const visible: RankedTransition[] = comparison
-    ? sort(eligible, (transition: TransitionCount) => -Math.abs(countDifference(transition, comparison)))
+    ? sort(eligible, (transition: TransitionCount) => -Math.abs(compareCounts(transition, comparison).value))
     : eligible
   const extent = comparison
-    ? max(visible, (transition: TransitionCount) => Math.abs(countDifference(transition, comparison))) ?? 0
+    ? max(visible, (transition: TransitionCount) => Math.abs(compareCounts(transition, comparison).value)) ?? 0
     : visible[0]?.total ?? 0
   const cells: ReadonlyMap<number, ReadonlyMap<number, RankedTransition>> = index(
     visible,
@@ -128,7 +136,8 @@ function TransitionPlot({ topics, view, comparison, selected, onSelect }: {
   const left = Math.max(230, labelWidth + 12)
   const top = Math.max(170, labelWidth + 12)
   const axis = scaleBand<number>(topics.map(({ id }) => id), [0, squareSize])
-  const color = comparison
+  const differenceComparison = comparison?.mode === 'difference' ? comparison : null
+  const color = differenceComparison
     ? scaleDiverging([extent || 1, 0, -(extent || 1)], interpolateRdBu)
     : scaleSequential([0, extent], interpolateBlues)
   const hoveredTransition = hovered ? cells.get(hovered.from)?.get(hovered.to) : undefined
@@ -136,13 +145,14 @@ function TransitionPlot({ topics, view, comparison, selected, onSelect }: {
 
   return (
     <>
-      <div className="transition-legend" aria-label={comparison ? 'Difference in transition counts' : 'Transition counts'}>
-        <span>{comparison ? `+${extent} ${comparison.second.label}` : '0'}</span>
+      <div className="transition-legend" aria-label={comparison ? comparisonLabels[comparison.mode] : 'Transition counts'}>
+        <span>{differenceComparison ? `+${extent} ${differenceComparison.second.label}` : '0'}</span>
         <span className="transition-legend-ramp" style={{
           background: `linear-gradient(to right, ${range(11)
-            .map((step) => color(comparison ? extent * (step / 5 - 1) : extent * step / 10)).join(', ')})`,
+            .map((step) => color(differenceComparison ? extent * (step / 5 - 1) : extent * step / 10)).join(', ')})`,
         }} />
-        <span>{comparison ? `+${extent} ${comparison.first.label}` : `${extent} ${extent === 1 ? 'transition' : 'transitions'}`}</span>
+        <span>{differenceComparison ? `+${extent} ${differenceComparison.first.label}`
+          : `${extent} ${comparison ? 'shared ' : ''}${extent === 1 ? 'transition' : 'transitions'}`}</span>
       </div>
       <div className="transition-plot" tabIndex={0} role="region" aria-label="Scrollable transition matrix"
         onScroll={() => setHovered(null)}>
@@ -175,12 +185,12 @@ function TransitionPlot({ topics, view, comparison, selected, onSelect }: {
 
             const pair = { from: from.id, to: to.id }
             const active = selected?.from === from.id && selected.to === to.id
-            const value = comparison ? countDifference(transition, comparison) : transition.total
+            const value = comparison ? compareCounts(transition, comparison).value : transition.total
             const summary = comparison ? describeComparison(transition, comparison) : describeTransition(transition)
             const label = `${from.label} → ${to.label}`
             return (
               <rect key={key} className="transition-cell" x={x} y={y} width={CELL_SIZE - 1} height={CELL_SIZE - 1}
-                fill={comparison && value === 0 ? '#dce3e9' : color(value)}
+                fill={differenceComparison && value === 0 ? '#dce3e9' : color(value)}
                 role="button" tabIndex={0} aria-label={`${label}: ${summary}`} aria-pressed={active}
                 onPointerMove={(event) => setHovered({ ...pair, label, x: event.clientX, y: event.clientY })}
                 onPointerLeave={() => setHovered(null)}
@@ -227,7 +237,7 @@ function TransitionRanking({ data, topics, transitions, comparison, active, onSe
 
   return (
     <>
-      <h3>{comparison ? 'Largest differences in transition counts' : 'Most frequent transitions'}</h3>
+      <h3>{comparison ? comparisonLabels[comparison.mode] : 'Most frequent transitions'}</h3>
       <ol className="transition-ranking">
         {ranking.map((transition) => {
           const { from, to, sentencesByResponse } = transition
@@ -262,6 +272,7 @@ export function TransitionMatrix({ data, responseIndices }: { data: Data; respon
   const [scope, setScope] = useState<ResponseScope>('selected')
   const [firstPrompt, setFirstPrompt] = useState<number | null>(null)
   const [secondPrompt, setSecondPrompt] = useState<number | null>(null)
+  const [comparisonMode, setComparisonMode] = useState<ComparisonMode>('difference')
   const [minimum, setMinimum] = useState(MIN_SHARED_RESPONSES)
   const [selected, setSelected] = useState<TopicPair | null>(null)
   const scopedResponses = useMemo(
@@ -275,7 +286,7 @@ export function TransitionMatrix({ data, responseIndices }: { data: Data; respon
   const prompts = data.key_groups.flatMap((label, index) => responsesByPrompt.has(index) ? [{ index, label }] : [])
   const first = prompts.find(({ index }) => index === firstPrompt)
   const second = prompts.find(({ index }) => index === secondPrompt && index !== first?.index)
-  const comparison = first && second ? { first, second } : null
+  const comparison = first && second ? { first, second, mode: comparisonMode } : null
   const firstIndex = first?.index
   const secondIndex = comparison?.second.index
   const includedResponses = useMemo(() => {
@@ -347,6 +358,18 @@ export function TransitionMatrix({ data, responseIndices }: { data: Data; respon
               .map(({ index, label }) => <option key={index} value={index}>{label}</option>)}
           </select>
         </label>
+        {comparison && (
+          <label>
+            <span>Comparison view</span>
+            <select value={comparisonMode} onChange={(event) => {
+              setComparisonMode(event.currentTarget.value === 'shared' ? 'shared' : 'difference')
+              setSelected(null)
+            }}>
+              <option value="difference">{comparisonLabels.difference}</option>
+              <option value="shared">{comparisonLabels.shared}</option>
+            </select>
+          </label>
+        )}
         <label>
           <span>Minimum responses sharing a transition: {minimumResponses}</span>
           <input type="range" min={MIN_SHARED_RESPONSES} max={sliderMax} step={1} value={minimumResponses}
@@ -359,14 +382,19 @@ export function TransitionMatrix({ data, responseIndices }: { data: Data; respon
           {comparison && <p>
             Comparing {comparison.first.label} ({responsesByPrompt.get(comparison.first.index)?.length} responses)
             {' with '}{comparison.second.label} ({responsesByPrompt.get(comparison.second.index)?.length} responses).
-            Colors show the raw count difference, and the slider counts distinct responses across both prompts.
+            {' '}{comparison.mode === 'shared'
+              ? 'The shared count is the smaller of the two raw counts. Only transitions found under both prompts appear.'
+              : 'Colors show the raw count difference.'}
+            {' '}The slider counts distinct responses across both prompts.
           </p>}
           <TransitionPlot topics={matrix.topics} view={view}
             comparison={comparison} selected={active ?? null} onSelect={selectPair} />
           <TransitionRanking data={data} topics={matrix.topics} transitions={view.visible}
             comparison={comparison} active={active} onSelect={selectPair} />
         </>
-      ) : <p>No transitions meet the minimum response count.</p>}
+      ) : <p>{comparison?.mode === 'shared'
+        ? 'No transitions occur under both prompts and meet the minimum response count.'
+        : 'No transitions meet the minimum response count.'}</p>}
     </section>
   )
 }
