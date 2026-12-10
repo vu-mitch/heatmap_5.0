@@ -78,30 +78,36 @@ export function Heatmap({ data }: { data: Data }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const tipRef = useRef<HTMLDivElement>(null)
   const tipHeadingRef = useRef<HTMLDivElement>(null)
+
   const [tooltipSentence, setTooltipSentence] = useState<string | null>(null)
-  const selectionRef = useRef(new Map<string, Cell>())
-  const selectParentRowsRef = useRef<((parent: number, additive: boolean) => void) | null>(null)
   const [selectedCell, setSelectedCell] = useState<Cell | null>(null)
   const [selectionDetails, setSelectionDetails] = useState<{ cells: Cell[]; compareResponses?: boolean } | null>(null)
-  const [selectedGroups, setSelectedGroups] = useState<number[]>([])
   const [[minProbability, maxProbability], setProbabilityRange] = useState<[number, number]>([0, 1])
-  const evaluationData = useMemo(
-    () => filterProbabilities(data, minProbability, maxProbability),
-    [data, minProbability, maxProbability],
-  )
-
+  const [selectedGroups, setSelectedGroups] = useState<number[]>([])
   const [topicOrder, setTopicOrder] = useState('id')
   const [sortTopicsByMean, setSortTopicsByMean] = useState(false)
   const [heatmapView, setHeatmapView] = useState<HeatmapView>('responses')
   const [responseOrder, setResponseOrder] = useState('original')
   const [selectedSortTopic, setSortTopic] = useState<number | null>(null)
-  const sortTopic = selectedSortTopic ?? 0
-  const highlightedSortTopic = usesSortTopic(responseOrder) ? sortTopic : selectedSortTopic
-  const showClusters = topicOrder === 'cluster'
-  const showParents = topicOrder === 'parent'
+  const allResponses = useMemo(() => d3.range(data.responses.length), [data.responses.length])
+
+  const selectionRef = useRef(new Map<string, Cell>())
+  const selectParentRowsRef = useRef<((parent: number, additive: boolean) => void) | null>(null)
+
+  const evaluationData = useMemo(
+    () => filterProbabilities(data, minProbability, maxProbability),
+    [data, minProbability, maxProbability],
+  )
   const parentIds = useMemo(() => data.topics.map(({ id }) =>
     parentTopicIndex(id)), [data.topics])
-  const rowGroups = showParents ? parentIds : showClusters ? data.topic_cluster_ids : undefined
+
+  const sortTopic = selectedSortTopic ?? 0
+  const highlightedSortTopic = usesSortTopic(responseOrder) ? sortTopic : selectedSortTopic
+
+  const showClusters = topicOrder === 'cluster'
+  const showParents = topicOrder === 'parent'
+
+  // columns are response indices in the order they should be displayed, optionally filtered by selected prompt groups
   const columns = useMemo<number[]>(() => {
     const clusteredOrder = responseOrder === 'cluster'
       ? data.clustered_response_indices
@@ -109,10 +115,15 @@ export function Heatmap({ data }: { data: Data }) {
     const order = clusteredOrder ?? orderResponses(data, d3.range(data.responses.length), responseOrder, sortTopic)
     return order.filter((index) => selectedGroups.length === 0 || selectedGroups.includes(data.responses[index].group))
   }, [data, responseOrder, selectedGroups, sortTopic])
+
+  // rowGroups are topic indices grouped by their parent topic or cluster
+  const rowGroups = showParents ? parentIds : showClusters ? data.topic_cluster_ids : undefined
+
   const isGlobal = heatmapView.endsWith('-global')
   const groupTopics = heatmapView.startsWith('group-')
   const groupName = showParents ? 'Parent topic' : 'Cluster'
-  const allResponses = useMemo(() => d3.range(data.responses.length), [data.responses.length])
+
+  // rows are topic indices in the order they should be displayed, optionally sorted by mean probability
   const rows = useMemo<number[]>(() => {
     const indices = showClusters ? data.clustered_topic_indices : d3.range(data.topics.length)
     const ordered = showParents ? d3.sort(indices, (index) => parentIds[index]) : indices
@@ -124,6 +135,7 @@ export function Heatmap({ data }: { data: Data }) {
       return Number.isFinite(mean) ? -mean : Infinity
     }))
   }, [data, showClusters, showParents, parentIds, rowGroups, sortTopicsByMean, isGlobal, allResponses, columns, evaluationData])
+
   const views: { value: HeatmapView; label: string }[] = [
     { value: 'responses', label: 'Individual responses' },
     { value: 'topic-local', label: 'Topic mean by prompt group' },
@@ -170,16 +182,19 @@ export function Heatmap({ data }: { data: Data }) {
     const groups = d3.groups(d3.range(columns.length), (index) => data.responses[columns[index]].group)
     const groupLabels = new Map<number, { center: number; width: number }>()
     const showMeans = heatmapView !== 'responses'
+    // topicBlocks are arrays of row indices grouped by their parent topic or cluster
     const topicBlocks = groupTopics && rowGroups
       ? d3.groups(d3.range(rows.length), (index) => rowGroups[rows[index]]).map(([, indices]) => indices)
       : rows.map((_, index) => [index])
-    const promptBlocks = isGlobal
+
+      const promptBlocks = isGlobal
       ? [{ label: 'All prompt groups', indices: d3.range(columns.length), responses: allResponses }]
       : groups.map(([group, members]) => ({
         label: data.key_groups[group],
         indices: members,
         responses: members.map((index) => columns[index]),
       }))
+    // meanTiles are the rectangles representing the mean probabilities for each topic block and prompt group
     const meanTiles = showMeans && columns.length ? topicBlocks.flatMap((indices) => {
       const topic = rows[indices[0]]
       const group = rowGroups?.[topic]
@@ -189,6 +204,7 @@ export function Heatmap({ data }: { data: Data }) {
       const top = y[indices[0]]
       const height = y[indices[indices.length - 1]] + ROW_HEIGHT - 1 - top
       const topics = indices.map((index) => rows[index])
+
       return promptBlocks.map(({ label: prompt, indices, responses }) => {
         const left = x[indices[0]]
         const width = x[indices[indices.length - 1]] + CELL_WIDTH - left
@@ -201,7 +217,7 @@ export function Heatmap({ data }: { data: Data }) {
     type PlotCell = { rowIndex: number; columnIndex: number }
     type SelectionBounds = { left: number; top: number; right: number; bottom: number }
 
-    function drawRows(context: CanvasRenderingContext2D) {
+    const drawRows = (context: CanvasRenderingContext2D) => {
       context.font = LABEL_FONT
       context.textAlign = 'right'
       context.textBaseline = 'middle'
@@ -246,7 +262,7 @@ export function Heatmap({ data }: { data: Data }) {
       })
     }
 
-    function drawMeans(context: CanvasRenderingContext2D, activeMean?: MeanTile) {
+    const drawMeans = (context: CanvasRenderingContext2D, activeMean?: MeanTile) => {
       meanTiles.forEach((tile) => {
         const { left, top, width, height, mean } = tile
         context.fillStyle = color(mean)
@@ -267,7 +283,7 @@ export function Heatmap({ data }: { data: Data }) {
       }
     }
 
-    function drawGroupLabels(context: CanvasRenderingContext2D) {
+    const drawGroupLabels = (context: CanvasRenderingContext2D) => {
       context.font = LABEL_FONT
       context.textAlign = 'center'
       context.textBaseline = 'alphabetic'
@@ -284,7 +300,7 @@ export function Heatmap({ data }: { data: Data }) {
       })
     }
 
-    function draw(active?: PlotCell, preview?: SelectionBounds, activeMean?: MeanTile) {
+    const draw = (active?: PlotCell, preview?: SelectionBounds, activeMean?: MeanTile) => {
       drawCanvas(canvas, LEFT + plotWidth + RIGHT, TOP + plotHeight + 10, (context) => {
         drawRows(context)
         drawMeans(context, activeMean)
@@ -311,12 +327,12 @@ export function Heatmap({ data }: { data: Data }) {
     draw()
     tip.style.display = 'none'
 
-    function hideHover() {
+    const hideHover = () => {
       draw()
       tip.style.display = 'none'
     }
 
-    function pointerPosition(event: MouseEvent) {
+    const pointerPosition = (event: MouseEvent) => {
       const bounds = canvas.getBoundingClientRect()
       const scaleX = (LEFT + plotWidth + RIGHT) / bounds.width
       const scaleY = (TOP + plotHeight + 10) / bounds.height
@@ -326,7 +342,7 @@ export function Heatmap({ data }: { data: Data }) {
       return { px, py }
     }
 
-    function highlightCells(topicIndices: number[], responseIndices: number[], additive: boolean) {
+    const highlightCells = (topicIndices: number[], responseIndices: number[], additive: boolean): void => {
       if (!topicIndices.length || !responseIndices.length) return
       if (!additive) selection.clear()
       for (const topicIndex of topicIndices) {
@@ -338,7 +354,7 @@ export function Heatmap({ data }: { data: Data }) {
       hideHover()
     }
 
-    function highlightTopicRow(event: MouseEvent) {
+    const highlightTopicRow = (event: MouseEvent): void => {
       if (showMeans) return
       const { px, py } = pointerPosition(event)
       if (event.button !== 0 || px >= 0 || py < 0 || py >= plotHeight) return
@@ -346,7 +362,7 @@ export function Heatmap({ data }: { data: Data }) {
       if (py < y[row] + ROW_HEIGHT - 1) highlightCells([rows[row]], columns, event.metaKey || event.ctrlKey)
     }
 
-    function highlightKeyGroup(event: MouseEvent) {
+    const highlightKeyGroup = (event: MouseEvent): void => {
       if (showMeans) return
       const { px, py } = pointerPosition(event)
       if (event.button !== 0 || py < -23 || py > -4) return
@@ -367,7 +383,7 @@ export function Heatmap({ data }: { data: Data }) {
       highlightCells(rows, groupColumns, event.metaKey || event.ctrlKey)
     }
 
-    function cellAt(event: PointerEvent) {
+    const cellAt = (event: PointerEvent) => {
       const { px, py } = pointerPosition(event)
       // find the row and col indices of the hovered cell
       const rowIndex = indexAt(y, py)
@@ -380,7 +396,7 @@ export function Heatmap({ data }: { data: Data }) {
       return isIncluded(cell) ? cell : null
     }
 
-    function selectionBounds(start: Point, end: Point) {
+    const selectionBounds = (start: Point, end: Point) => {
       const px = Math.max(0, Math.min(plotWidth, end.px))
       const py = Math.max(0, Math.min(plotHeight, end.py))
       return {
@@ -389,7 +405,7 @@ export function Heatmap({ data }: { data: Data }) {
       }
     }
 
-    function startSelection(event: PointerEvent) {
+    const startSelection = (event: PointerEvent) => {
       if (showMeans) return
       if (event.button !== 0 || drag) return
       const position = pointerPosition(event)
@@ -406,7 +422,7 @@ export function Heatmap({ data }: { data: Data }) {
       canvas.setPointerCapture(event.pointerId)
     }
 
-    function finishSelection(event: PointerEvent) {
+    const finishSelection = (event: PointerEvent) => {
       if (drag?.pointerId !== event.pointerId) return
       const { start, moved, additive } = drag
       drag = undefined
@@ -436,13 +452,13 @@ export function Heatmap({ data }: { data: Data }) {
       highlightCells(selectedRows, selectedColumns, additive)
     }
 
-    function cancelSelection(event: PointerEvent) {
+    const cancelSelection = (event: PointerEvent) => {
       if (drag?.pointerId !== event.pointerId) return
       drag = undefined
       hideHover()
     }
 
-    function clearSelection(event: KeyboardEvent) {
+    const clearSelection = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return
       if (document.querySelector('dialog[open]')) return
       drag = undefined
@@ -450,7 +466,7 @@ export function Heatmap({ data }: { data: Data }) {
       hideHover()
     }
 
-    function setTooltipContent(label: string, context: string, value: string, details?: string | null) {
+    const setTooltipContent = (label: string, context: string, value: string, details?: string | null) => {
       const heading = document.createElement('strong')
       heading.textContent = label
       const subtitle = document.createElement('small')
@@ -462,14 +478,14 @@ export function Heatmap({ data }: { data: Data }) {
       setTooltipSentence(details || null)
     }
 
-    function positionTooltip(left: number, top: number, flip: boolean) {
+    const positionTooltip = (left: number, top: number, flip: boolean) => {
       tip.style.display = 'block'
       tip.style.left = `${left}px`
       tip.style.top = `${top}px`
       tip.style.transform = flip ? 'translateX(-100%)' : 'none'
     }
 
-    function showHover(event: PointerEvent) {
+    const showHover = (event: PointerEvent) => {
       if (showMeans) {
         const { px, py } = pointerPosition(event)
         const tile = meanTiles.find(({ left, top, width, height }) =>
@@ -519,13 +535,13 @@ export function Heatmap({ data }: { data: Data }) {
     }
 
     // Redraw the canvas when the device pixel ratio changes.
-    function currentResolution() {
+    const currentResolution = () => {
       return window.matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`)
     }
 
     let resolutionQuery = currentResolution()
 
-    function handleResolutionChange() {
+    const handleResolutionChange = () => {
       const nextResolution = currentResolution()
       if (nextResolution.media === resolutionQuery.media) return
 

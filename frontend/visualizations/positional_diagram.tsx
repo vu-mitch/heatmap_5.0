@@ -61,7 +61,7 @@ export function PositionalDiagram({ data, cells, transition, showProbability = t
   if (presentTopics.has(-1)) legendTopics.push({ id: -1, label: 'Unassigned' })
   const hasOtherTopics = [...presentTopics].some((id) => !inScope(id) && !topicOverrides.has(id))
 
-  function toggleTopic(id: number) {
+  const toggleTopic = (id: number) => {
     setHover(null)
     setTopicOverrides((current) => {
       const next = new Map(current)
@@ -133,7 +133,7 @@ export function PositionalDiagram({ data, cells, transition, showProbability = t
         const hue = visible ? (parent === null ? topicColors.get(topic) : parentTopicColor(topic)) : undefined
         const appearance = hidden ? 'position-hidden' : topic === -1 ? 'position-unassigned' : 'position-other'
 
-        function showPointerTooltip(event: PointerEvent) {
+        const showPointerTooltip = (event: PointerEvent) => {
           setHover({ response, prediction, x: event.clientX, y: event.clientY })
         }
 

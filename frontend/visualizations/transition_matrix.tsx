@@ -403,29 +403,29 @@ export function TransitionMatrix({ data, responseIndices }: { data: Data; respon
   const view = buildTransitionView(matrix.ranked, minimumResponses, comparison)
   const active = selected ? view.cells.get(selected.from)?.get(selected.to) : undefined
 
-  function selectPair(pair: TopicPair) {
+  const selectPair = (pair: TopicPair) => {
     setSelected((current) => current?.from === pair.from && current.to === pair.to ? null : pair)
   }
 
-  function changeChainLength(length: string) {
+  const changeChainLength = (length: string) => {
     setChainLength(length)
     setChainResponseCount('')
     setChainKey('')
     setSelected(null)
   }
 
-  function changeScope(nextScope: ResponseScope) {
+  const changeScope = (nextScope: ResponseScope) => {
     setScope(nextScope)
     changeChainLength('')
   }
 
-  function changeFirstPrompt(index: number | null) {
+  const changeFirstPrompt = (index: number | null) => {
     setFirstPrompt(index)
     if (index === null || index === secondPrompt) setSecondPrompt(null)
     changeChainLength('')
   }
 
-  function changeSecondPrompt(index: number | null) {
+  const changeSecondPrompt = (index: number | null) => {
     setSecondPrompt(index)
     changeChainLength('')
   }

@@ -67,7 +67,7 @@ export function ResponseSimilarity({ data, responseIndex, onCompare }: {
     [data, responseIndex],
   )
 
-  function toggleResponse(index: number) {
+  const toggleResponse = (index: number) => {
     setSelected((current) => {
       const next = new Set(current)
       if (!next.delete(index)) next.add(index)

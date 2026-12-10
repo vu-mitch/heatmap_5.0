@@ -85,12 +85,12 @@ export function CellDetails({ data, similarityData, cell, onCompareResponses, on
     ? `Topic ${exploredTopic.id} · ${exploredTopic.label}`
     : `${response.id} × ${data.topics[topicIndex].label}`
 
-  function openTopic(index: number, returnTo: 'cell' | 'response') {
+  const openTopic = (index: number, returnTo: 'cell' | 'response') => {
     setTopicExploration({ index, returnTo })
     setView('topic')
   }
 
-  function openTopicResponse(topicIndex: number, responseIndex: number) {
+  const openTopicResponse = (topicIndex: number, responseIndex: number) => {
     setOpenedCell({ topicIndex, responseIndex })
     setTopicExploration(null)
     setResponseDisplay('text')
@@ -326,7 +326,7 @@ function SelectionToolbar({ title, display, onChange }: {
 export function SelectionDetails({ data, cells, onClose }: { data: Data; cells: Cell[]; onClose: () => void }) {
   const [display, setDisplay] = useState<SelectionDisplay>('groups')
   const [activeTerms, setActiveTerms] = useState<ReadonlySet<string>>(() => new Set())
-  function updateTerm(word: string, selected: boolean) {
+  const updateTerm = (word: string, selected: boolean) => {
     setActiveTerms((current) => {
       if (current.has(word) === selected) return current
       const next = new Set(current)

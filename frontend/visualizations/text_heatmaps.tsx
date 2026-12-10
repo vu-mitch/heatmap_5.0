@@ -119,7 +119,7 @@ export function TextHeatmaps({ data, cells }: { data: Data; cells: Cell[] }) {
     ? visibleParentTopics(topics, parents.hidden, chosenParentMode ? chosenParents : undefined)
     : new Map(legendTopics.filter(([id]) => !hiddenTopics.has(id)))
 
-  function toggleTopic(id: number) {
+  const toggleTopic = (id: number) => {
     setHover(null)
     setHiddenTopics((current) => {
       const next = new Set(current)

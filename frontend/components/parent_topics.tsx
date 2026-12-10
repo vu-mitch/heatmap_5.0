@@ -18,7 +18,7 @@ export function parentTopicIndex(id: number) {
 
 export function useParentTopics() {
   const [hidden, setHidden] = useState<Set<number>>(() => new Set())
-  function toggle(parent: number) {
+  const toggle = (parent: number) => {
     setHidden((current) => {
       const next = new Set(current)
       if (!next.delete(parent)) next.add(parent)

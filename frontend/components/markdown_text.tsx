@@ -31,7 +31,7 @@ function decorateMarkdown(
 ) {
   const seenRanges = new Set<number>()
 
-  function decorateText({ value, position }: Text): ElementContent[] {
+  const decorateText = ({ value, position }: Text): ElementContent[] => {
     const start = position?.start.offset
     const end = position?.end.offset
     if (!renderRange || start === undefined || end === undefined) return highlightTerms(value, terms)
@@ -63,7 +63,7 @@ function decorateMarkdown(
     return fragments
   }
 
-  function decorateNode(node: ElementContent): ElementContent[] {
+  const decorateNode = (node: ElementContent): ElementContent[] => {
     if (node.type === 'text') return decorateText(node)
     if (node.type === 'element') {
       node.children = node.children.flatMap(decorateNode)
