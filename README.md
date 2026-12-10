@@ -14,6 +14,7 @@ Topic Heatmap is an interactive application for exploring how topics are distrib
 
 - **Topic heatmap** — explore sentence-level topic assignments and inspect the underlying responses.
 - **Response views** — examine topic coverage, similarity, flow, and sentence positions.
+- **Positional diagram** — This view shows where the topics appear in the response structure. Each response occupies one row, and each block represents a sentence on a scale from the beginning to the end of the response.
 - **Shared topic chains** — find sequences of successive topics that appear in multiple responses. Filter by chain length and the exact number of responses that share a chain.
 - **Transition matrix** — count pairwise transitions or longer topic chains, compare counts across key prompts, and open a cell to see the matching responses.
 
