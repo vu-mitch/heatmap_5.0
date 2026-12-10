@@ -15,7 +15,11 @@ export type Data = {
 }
 
 export function loadData(): Promise<Data> {
-  return fetch('/api/data').then((response) => {
+  const url = import.meta.env.MODE === 'pages'
+    ? `${import.meta.env.BASE_URL}demo-data.json`
+    : '/api/data'
+
+  return fetch(url).then((response) => {
     if (!response.ok) {
       throw new Error(`Failed to load data: ${response.status}`)
     }

@@ -1,5 +1,7 @@
 # Topic Heatmap
 
+[Try the interactive demo](https://vu-mitch.github.io/heatmap_5.0/)
+
 <p align="center">
   <img src="docs/screenshots/heatmap1.png" width="100%" alt="Topic heatmap with topics in rows and individual responses grouped by prompt in columns">
   <br>
