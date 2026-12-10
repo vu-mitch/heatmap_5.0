@@ -2,6 +2,8 @@
 
 [Try the interactive demo](https://vu-mitch.github.io/heatmap_5.0/)
 
+An accompanying report is available for this application. [Read the application report (PDF)](docs/practical_msc.pdf)
+
 <p align="center">
   <img src="docs/screenshots/heatmap1.png" width="100%" alt="Topic heatmap with topics in rows and individual responses grouped by prompt in columns">
   <br>
