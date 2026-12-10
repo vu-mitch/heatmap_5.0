@@ -1,5 +1,6 @@
 import { group, intersection, scaleBand, scaleLinear, schemeDark2, schemeTableau10, sort } from 'd3'
 import { useMemo } from 'react'
+import topicDefinitions from '../../data/topic_definitions.json'
 import { prob_format, type Data } from '../lib/load_data.ts'
 import { PARENT_TOPICS, parentTopicIndex } from '../components/parent_topics.tsx'
 import { pearson } from './response_similarity.tsx'
@@ -200,7 +201,9 @@ export function TopicOverview({ data, correlationData, topicIndex, onOpenRespons
   onOpenResponse: (responseIndex: number) => void
   onOpenTopic: (topicIndex: number) => void
 }) {
-  const parentIndex = parentTopicIndex(data.topics[topicIndex].id)
+  const topicId = data.topics[topicIndex].id
+  const definition = (topicDefinitions as Record<string, { definition: string }>)[topicId]?.definition
+  const parentIndex = parentTopicIndex(topicId)
   const parent = PARENT_TOPICS[parentIndex]
   const siblingCount = data.topics.filter(({ id }, index) => index !== topicIndex && parentTopicIndex(id) === parentIndex).length
   const { positive, negative, cluster } = useMemo(
@@ -213,6 +216,7 @@ export function TopicOverview({ data, correlationData, topicIndex, onOpenRespons
       <p className="topic-overview-parent" title={`${siblingCount} other topics in this category`}>
         Parent: {parent.label}{siblingCount > 0 && ` +${siblingCount}`}
       </p>
+      {definition && <p>{definition}</p>}
       <TopicAppearance data={data} topicIndex={topicIndex} onOpenResponse={onOpenResponse} />
       <TopicCorrelations positive={positive} negative={negative} onOpenTopic={onOpenTopic} />
       {cluster && <TopicGlobalCluster cluster={cluster} positiveCount={positive.length} onOpenTopic={onOpenTopic} />}
