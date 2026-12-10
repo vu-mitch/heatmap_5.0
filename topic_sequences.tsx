@@ -1,54 +1,9 @@
-﻿import { rollup, select } from 'd3'
+import { rollup, select } from 'd3'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { PositionalDiagram } from './positional_diagram'
 import type { Data } from './load_data'
 import { topicColor } from './topic_colors'
-
-type TopicRun = { topic: number; firstSentence: number; lastSentence: number }
-type ResponseSequence = { responseIndex: number; runs: TopicRun[] }
-type TopicChain = { topics: number[]; startsByResponse: Map<number, number[]> }
-
-function collectTopicRuns(predictions: Data['responses'][number]['predictions']): TopicRun[] {
-  const runs: TopicRun[] = []
-  predictions?.forEach(({ topic }, sentenceIndex) => {
-    if (topic === -1) return
-    const previous = runs.at(-1)
-    if (previous?.topic === topic) previous.lastSentence = sentenceIndex
-    else runs.push({ topic, firstSentence: sentenceIndex, lastSentence: sentenceIndex })
-  })
-  return runs
-}
-
-function findSharedChains(sequences: ResponseSequence[]) {
-  const chains = new Map<string, TopicChain>()
-
-  for (const { responseIndex, runs } of sequences) {
-    for (let start = 0; start < runs.length - 1; start++) {
-      let key = String(runs[start].topic)
-      for (let end = start + 1; end < runs.length; end++) {
-        key += `:${runs[end].topic}`
-        let chain = chains.get(key)
-        if (!chain) {
-          chain = {
-            topics: runs.slice(start, end + 1).map(({ topic }) => topic),
-            startsByResponse: new Map(),
-          }
-          chains.set(key, chain)
-        }
-        const starts = chain.startsByResponse.get(responseIndex)
-        if (starts) starts.push(start)
-        else chain.startsByResponse.set(responseIndex, [start])
-      }
-    }
-  }
-
-  return [...chains]
-    .filter(([, chain]) => chain.startsByResponse.size >= 2)
-    .sort(([firstKey, first], [secondKey, second]) =>
-      second.startsByResponse.size - first.startsByResponse.size ||
-      second.topics.length - first.topics.length ||
-      firstKey.localeCompare(secondKey))
-}
+import { collectTopicRuns, findSharedChains, type ResponseSequence, type TopicChain } from './topic_chains'
 
 function highlightChainBoundaries(chain: TopicChain, sequences: ResponseSequence[]) {
   const highlights = new Map<number, Set<number>>()
