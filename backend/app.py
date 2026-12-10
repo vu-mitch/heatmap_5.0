@@ -9,7 +9,7 @@ from fastapi import FastAPI
 from scipy.cluster.hierarchy import cut_tree, leaves_list, linkage
 from scipy.spatial.distance import pdist
 
-DATA_FILE = Path(__file__).parent / "data" / "processed_data.json"
+DATA_FILE = Path(__file__).resolve().parents[1] / "data" / "processed_data.json"
 TOPIC_CLUSTER_COUNT = 6
 
 

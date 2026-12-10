@@ -1,6 +1,6 @@
-import { ChartTooltip } from './chart_tooltip'
-import { MarkdownText } from './markdown_text'
-import { prob_format, type Data, type Response, type SentencePrediction } from './load_data'
+import { ChartTooltip } from './chart_tooltip.tsx'
+import { MarkdownText } from './markdown_text.tsx'
+import { prob_format, type Data, type Response, type SentencePrediction } from '../lib/load_data.ts'
 
 export type SentenceHover = { response: Response; prediction: SentencePrediction; x: number; y: number }
 

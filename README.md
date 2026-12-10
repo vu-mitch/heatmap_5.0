@@ -64,7 +64,7 @@ For a two-topic transition, one topic labels each axis. Longer chains use the st
 
 ## Run locally
 
-Run the following commands from the directory containing `vite.config.ts` and `backend.py`. You’ll need Node.js with npm and Python 3.10 or later.
+Run the following commands from the project root. You’ll need Node.js with npm and Python 3.10 or later.
 
 Install the frontend dependencies.
 
@@ -76,7 +76,7 @@ In one terminal, install the backend dependencies and start the API.
 
 ```sh
 python -m pip install fastapi uvicorn numpy scipy
-python -m uvicorn backend:app --host 127.0.0.1 --port 9000
+python -m uvicorn backend.app:app --host 127.0.0.1 --port 9000
 ```
 
 In a second terminal, start the frontend.

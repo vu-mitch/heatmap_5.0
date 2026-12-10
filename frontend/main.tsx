@@ -1,6 +1,6 @@
 import { createRoot } from 'react-dom/client'
-import { loadData } from './load_data'
-import { Heatmap } from './heatmap'
+import { loadData } from './lib/load_data.ts'
+import { Heatmap } from './visualizations/heatmap.tsx'
 
 const root = createRoot(document.getElementById('root')!)
 

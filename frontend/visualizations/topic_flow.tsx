@@ -1,8 +1,8 @@
-import { MarkdownText } from './markdown_text'
+import { MarkdownText } from '../components/markdown_text.tsx'
 import { line, mean, range, rollup, scaleBand, scaleLinear, scalePoint, scaleSqrt, select } from 'd3'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { color, type Data, type Response } from './load_data'
-import { SentenceTooltip, type SentenceHover } from './sentence_tooltip'
+import { color, type Data, type Response } from '../lib/load_data.ts'
+import { SentenceTooltip, type SentenceHover } from '../components/sentence_tooltip.tsx'
 
 type Prediction = NonNullable<Response['predictions']>[number]
 

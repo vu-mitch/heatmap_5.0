@@ -1,11 +1,11 @@
 import { group, scaleOrdinal, scaleSqrt, sort } from 'd3'
 import { useMemo, useState } from 'react'
-import { MarkdownText } from './markdown_text'
-import { ParentTopicLegend, parentTopicColor, parentTopicIndex, useParentTopics } from './parent_topics'
-import type { Cell } from './cell_details'
-import type { Data, Response, SentencePrediction } from './load_data'
-import { SentenceTooltip, type SentenceHover } from './sentence_tooltip'
-import { topicColor } from './topic_colors'
+import { MarkdownText } from '../components/markdown_text.tsx'
+import { ParentTopicLegend, parentTopicColor, parentTopicIndex, useParentTopics } from '../components/parent_topics.tsx'
+import type { Cell } from '../components/cell_details.tsx'
+import type { Data, Response, SentencePrediction } from '../lib/load_data.ts'
+import { SentenceTooltip, type SentenceHover } from '../components/sentence_tooltip.tsx'
+import { topicColor } from '../lib/topic_colors.ts'
 
 const MIN_PREVIEW_FONT_SIZE = 4
 const MAX_PREVIEW_FONT_SIZE = 7

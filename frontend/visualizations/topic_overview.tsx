@@ -1,8 +1,8 @@
 import { group, intersection, scaleBand, scaleLinear, schemeDark2, schemeTableau10, sort } from 'd3'
 import { useMemo } from 'react'
-import { prob_format, type Data } from './load_data'
-import { PARENT_TOPICS, parentTopicIndex } from './parent_topics'
-import { pearson } from './response_similarity'
+import { prob_format, type Data } from '../lib/load_data.ts'
+import { PARENT_TOPICS, parentTopicIndex } from '../components/parent_topics.tsx'
+import { pearson } from './response_similarity.tsx'
 
 const APPEARANCE_THRESHOLD = 0.5
 const TOPICS_PER_DIRECTION = 5

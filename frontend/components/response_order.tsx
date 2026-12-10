@@ -1,5 +1,5 @@
 import { sort } from 'd3'
-import type { Data } from './load_data'
+import type { Data } from '../lib/load_data.ts'
 
 export function usesSortTopic(order: string) {
   return order === 'probability' || order === 'first-occurrence'

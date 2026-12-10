@@ -2,7 +2,7 @@ import type { ElementContent, Root, RootContent, Text } from 'hast'
 import type { ReactNode } from 'react'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
-import { wordPattern } from './topic_terms'
+import { wordPattern } from '../lib/topic_terms.ts'
 
 type SourceRange = { start: number; end: number }
 type MarkdownTextProps = {

@@ -1,4 +1,4 @@
-import type { Data } from './load_data'
+import type { Data } from './load_data.ts'
 
 type TopicRun = { topic: number; firstSentence: number; lastSentence: number }
 export type ResponseSequence = { responseIndex: number; runs: TopicRun[] }

@@ -1,11 +1,11 @@
-import { ParentTopicLegend, parentTopicColor, parentTopicIndex, useParentTopics } from './parent_topics'
+import { ParentTopicLegend, parentTopicColor, parentTopicIndex, useParentTopics } from '../components/parent_topics.tsx'
 import { group, scaleLinear, select } from 'd3'
 import { useLayoutEffect, useRef, useState } from 'react'
-import type { Cell } from './cell_details'
-import type { Data } from './load_data'
-import { SentenceTooltip, type SentenceHover } from './sentence_tooltip'
-import { topicColor } from './topic_colors'
-import { orderResponses, ResponseOrderOptions, SortTopicSelect, usesSortTopic } from './response_order'
+import type { Cell } from '../components/cell_details.tsx'
+import type { Data } from '../lib/load_data.ts'
+import { SentenceTooltip, type SentenceHover } from '../components/sentence_tooltip.tsx'
+import { topicColor } from '../lib/topic_colors.ts'
+import { orderResponses, ResponseOrderOptions, SortTopicSelect, usesSortTopic } from '../components/response_order.tsx'
 
 export function PositionalDiagram({ data, cells, transition, showProbability = true }:
   {

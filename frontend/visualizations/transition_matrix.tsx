@@ -1,10 +1,10 @@
 import { flatRollup, group, index, interpolateBlues, interpolateRdBu, max, pairs, range, rollup, scaleBand, scaleDiverging, scaleSequential, sort } from 'd3'
 import { useMemo, useState } from 'react'
-import { ChartTooltip } from './chart_tooltip'
-import type { Data } from './load_data'
-import { PositionalDiagram } from './positional_diagram'
-import { collectTopicRuns, findSharedChains, type ResponseSequence, type TopicChain } from './topic_chains'
-import { topicColor } from './topic_colors'
+import { ChartTooltip } from '../components/chart_tooltip.tsx'
+import type { Data } from '../lib/load_data.ts'
+import { PositionalDiagram } from './positional_diagram.tsx'
+import { collectTopicRuns, findSharedChains, type ResponseSequence, type TopicChain } from '../lib/topic_chains.ts'
+import { topicColor } from '../lib/topic_colors.ts'
 
 const CELL_SIZE = 15
 const COLUMN_LABEL_ANGLE = 60

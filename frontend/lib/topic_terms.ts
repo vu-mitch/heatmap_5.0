@@ -1,4 +1,4 @@
-import type { Data } from './load_data'
+import type { Data } from './load_data.ts'
 
 export const wordPattern = /([\p{L}\p{M}\p{N}_]+)/gu
 const containsLetter = /\p{L}/u

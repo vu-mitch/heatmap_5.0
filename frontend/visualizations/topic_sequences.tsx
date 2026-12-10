@@ -1,9 +1,9 @@
 import { rollup, select } from 'd3'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { PositionalDiagram } from './positional_diagram'
-import type { Data } from './load_data'
-import { topicColor } from './topic_colors'
-import { collectTopicRuns, findSharedChains, type ResponseSequence, type TopicChain } from './topic_chains'
+import { PositionalDiagram } from './positional_diagram.tsx'
+import type { Data } from '../lib/load_data.ts'
+import { topicColor } from '../lib/topic_colors.ts'
+import { collectTopicRuns, findSharedChains, type ResponseSequence, type TopicChain } from '../lib/topic_chains.ts'
 
 function highlightChainBoundaries(chain: TopicChain, sequences: ResponseSequence[]) {
   const highlights = new Map<number, Set<number>>()

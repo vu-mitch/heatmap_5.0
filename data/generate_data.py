@@ -1,10 +1,50 @@
-"""Rebuild data.json from source files, retaining the original grouping metadata."""
+"""Build data.json from the probability matrix, processed responses, and topic labels."""
 import csv
 import json
 import math
 from pathlib import Path
 
 DATA_DIR = Path(__file__).resolve().parent
+
+# Preserve the parent topic assignments used by data.json.
+TOPIC_PARENTS = {
+    0: 0,
+    1: 0,
+    2: 5,
+    3: 1,
+    4: 3,
+    5: 3,
+    6: 0,
+    7: 2,
+    8: 2,
+    9: 0,
+    10: 5,
+    11: 0,
+    12: 2,
+    13: 2,
+    14: 4,
+    15: 0,
+    16: 2,
+    17: 0,
+    18: 4,
+    19: 2,
+    20: 1,
+    21: 5,
+    22: 2,
+    23: 5,
+    24: 0,
+    25: 0,
+    26: 3,
+    27: 2,
+    28: 2,
+    29: 2,
+    30: 5,
+    31: 5,
+    32: 2,
+    33: 0,
+    34: 2,
+    35: 4,
+}
 
 
 def read_json(name):
@@ -20,42 +60,25 @@ def read_csv(name):
 
 def generate_data():
     labels = read_json("topic_labels.json")
-    archive = read_json("data_2.json") if not all(
-        (DATA_DIR / name).exists() for name in ("generation_metadata.json", "responses.csv")
-    ) else None
-    if (DATA_DIR / "generation_metadata.json").exists():
-        metadata = read_json("generation_metadata.json")
-    else:
-        metadata = {
-            "groups": archive["groups"],
-            "topic_parents": {str(t["id"]): t["parent"] for t in archive["topics"]},
-            "response_groups": {r["id"]: r["group"] for r in archive["responses"]},
-        }
+    response_rows = read_json("processed_data.json")["responses"]
     columns, probability_rows = read_csv("probabilities.csv")
-    if (DATA_DIR / "responses.csv").exists():
-        response_columns, response_rows = read_csv("responses.csv")
-    else:
-        response_rows = archive["responses"]
-        response_columns = ["response"]
-        if [r["id"] for r in response_rows] != columns[1:]:
-            raise ValueError("Archived response order differs from probabilities.csv")
     if not columns or columns[0] != "topic":
         raise ValueError("probabilities.csv must start with the topic column")
-    if not response_columns or "response" not in response_columns:
-        raise ValueError("responses.csv must contain a response column")
 
     response_ids = columns[1:]
     expected_ids = [f"r{i:03}" for i in range(len(response_rows))]
+    if [row["id"] for row in response_rows] != expected_ids:
+        raise ValueError("Processed responses must be in response ID order")
     if response_ids not in (expected_ids, [f"r{i:04}" for i in range(len(response_rows))]):
-        raise ValueError("Probability columns must match CSV row order: r0000, r0001, ...")
+        raise ValueError("Probability columns must match processed response order")
 
     topics, values = [], []
     for row in probability_rows:
-        topic_id = row["topic"]
+        topic_id = int(row["topic"])
         topics.append({
-            "id": int(topic_id),
-            "label": labels[topic_id]["label"],
-            "parent": metadata["topic_parents"][topic_id],
+            "id": topic_id,
+            "label": labels[str(topic_id)]["label"],
+            "parent": TOPIC_PARENTS[topic_id],
         })
         probabilities = [float(row[rid]) for rid in response_ids]
         if any(not math.isfinite(p) or not 0 <= p <= 1 for p in probabilities):
@@ -64,14 +87,13 @@ def generate_data():
 
     responses = [
         {
-            "id": output_id,
-            "group": metadata["response_groups"][rid],
+            "id": row["id"],
+            "group": row["group"],
             "response": row["response"],
         }
-        for output_id, rid, row in zip(expected_ids, response_ids, response_rows, strict=True)
+        for row in response_rows
     ]
-    return {"groups": metadata["groups"], "topics": topics,
-            "responses": responses, "values": values}
+    return {"topics": topics, "responses": responses, "values": values}
 
 
 if __name__ == "__main__":

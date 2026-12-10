@@ -1,6 +1,6 @@
 import { mean, schemeTableau10 } from 'd3'
 import { useMemo, useState } from 'react'
-import { prob_format, type Data } from './load_data'
+import { prob_format, type Data } from '../lib/load_data.ts'
 
 const MAX_SIMILAR_RESPONSES = 6
 

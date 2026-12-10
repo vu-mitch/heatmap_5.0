@@ -1,11 +1,11 @@
-import { MarkdownText } from './markdown_text'
-import { PARENT_TOPICS, parentTopicIndex } from './parent_topics'
+import { MarkdownText } from '../components/markdown_text.tsx'
+import { PARENT_TOPICS, parentTopicIndex } from '../components/parent_topics.tsx'
 import * as d3 from 'd3'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { drawCanvas } from './canvas'
-import { orderResponses, ResponseOrderOptions, SortTopicSelect, usesSortTopic } from './response_order'
-import { CellDetails, SelectionDetails, type Cell } from './cell_details'
-import { color, prob_format, type Data } from './load_data'
+import { drawCanvas } from './canvas.ts'
+import { orderResponses, ResponseOrderOptions, SortTopicSelect, usesSortTopic } from '../components/response_order.tsx'
+import { CellDetails, SelectionDetails, type Cell } from '../components/cell_details.tsx'
+import { color, prob_format, type Data } from '../lib/load_data.ts'
 
 const LEFT = 255
 const TOP = 28 // Leave room for group titles above the first row.
