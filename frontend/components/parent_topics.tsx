@@ -1,6 +1,8 @@
 import { schemeDark2 } from 'd3'
 import { useState } from 'react'
 
+
+// GPT SOL 6.2 categorization
 export const PARENT_TOPICS = [
   { label: 'What language models are', ids: [10, 14, 16, 17, 24, 26, 28] },
   { label: 'Model families, architectures, and evolution', ids: [0, 1, 2, 9, 15, 25, 32] },

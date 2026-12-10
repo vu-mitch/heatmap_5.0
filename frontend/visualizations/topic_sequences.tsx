@@ -57,10 +57,13 @@ export function TopicSequences({ data, responseIndices }: { data: Data; response
   const [selectedLength, setSelectedLength] = useState<number | null>(null)
   const [selectedResponseCount, setSelectedResponseCount] = useState<number | null>(null)
   const [selectedChain, setSelectedChain] = useState('')
+
+  // Memoize labels and colors for topics, excluded responses, sequences of topic runs, shared chains, and counts by length and response count
   const { labels, colors } = useMemo(() => ({
     labels: new Map(data.topics.map(({ id, label }) => [id, label])),
     colors: new Map(data.topics.map(({ id }, index) => [id, topicColor(index)])),
   }), [data.topics])
+
   const excludedResponses = useMemo(() => new Set(excluded), [excluded])
   const sequences = useMemo(() => responseIndices
     .filter((responseIndex) => !excludedResponses.has(responseIndex))
@@ -74,6 +77,7 @@ export function TopicSequences({ data, responseIndices }: { data: Data; response
     () => rollup(sharedChains, (chains) => chains.length, ([, chain]) => chain.topics.length),
     [sharedChains],
   )
+  // Compute counts of shared chains by the number of responses that share them
   const lengths = [...countsByLength].sort(([first], [second]) => first - second)
   const chainsAtLength = sharedChains.filter(([, chain]) => chain.topics.length === selectedLength)
   const countsByResponseCount = rollup(
@@ -82,10 +86,13 @@ export function TopicSequences({ data, responseIndices }: { data: Data; response
     ([, chain]) => chain.startsByResponse.size,
   )
   const activeLength = selectedLength !== null && countsByLength.has(selectedLength) ? selectedLength : ''
+
+  // Determine the active response count based on the selected response count and find visible chains that match the active response count
   const activeResponseCount = selectedResponseCount !== null && countsByResponseCount.has(selectedResponseCount)
     ? selectedResponseCount
     : ''
-  const visibleChains = chainsAtLength.filter(([, chain]) => chain.startsByResponse.size === activeResponseCount)
+  
+    const visibleChains = chainsAtLength.filter(([, chain]) => chain.startsByResponse.size === activeResponseCount)
   const activeChain = visibleChains.find(([key]) => key === selectedChain)?.[1]
   const highlights = activeChain ? highlightChainBoundaries(activeChain, sequences) : undefined
 

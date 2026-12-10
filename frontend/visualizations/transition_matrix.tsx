@@ -341,11 +341,14 @@ export function TransitionMatrix({ data, responseIndices }: { data: Data; respon
   const [firstPrompt, setFirstPrompt] = useState<number | null>(null)
   const [secondPrompt, setSecondPrompt] = useState<number | null>(null)
   const [comparisonMode, setComparisonMode] = useState<ComparisonMode>('difference')
+
   const [minimum, setMinimum] = useState(MIN_SHARED_RESPONSES)
   const [selected, setSelected] = useState<TopicPair | null>(null)
+
   const [chainLength, setChainLength] = useState('')
   const [chainResponseCount, setChainResponseCount] = useState('')
   const [chainKey, setChainKey] = useState('')
+
   const scopedResponses = useMemo(
     () => scope === 'all' ? range(data.responses.length) : responseIndices,
     [data.responses.length, responseIndices, scope],
@@ -354,6 +357,7 @@ export function TransitionMatrix({ data, responseIndices }: { data: Data; respon
     () => group(scopedResponses, (index: number) => data.responses[index].group),
     [data.responses, scopedResponses],
   )
+  // Find the first and second prompts for comparison, and determine the included responses based on the selected prompts
   const prompts = data.key_groups.flatMap((label, index) => responsesByPrompt.has(index) ? [{ index, label }] : [])
   const first = prompts.find(({ index }) => index === firstPrompt)
   const second = prompts.find(({ index }) => index === secondPrompt && index !== first?.index)
@@ -365,6 +369,8 @@ export function TransitionMatrix({ data, responseIndices }: { data: Data; respon
     const firstResponses = responsesByPrompt.get(firstIndex) ?? []
     return secondIndex === undefined ? firstResponses : [...firstResponses, ...(responsesByPrompt.get(secondIndex) ?? [])]
   }, [firstIndex, secondIndex, responsesByPrompt, scopedResponses])
+
+  // Compute sequences of topic runs for the included responses, find shared chains, and group them by length and response count
   const sequences = useMemo(() => {
     const topicIds = new Set(data.topics.map(({ id }) => id))
     return [...new Set(includedResponses)].map((responseIndex) => ({
@@ -374,20 +380,20 @@ export function TransitionMatrix({ data, responseIndices }: { data: Data; respon
   }, [data.responses, data.topics, includedResponses])
   const sharedChains = useMemo(() => findSharedChains(sequences), [sequences])
   const chainsByLength = useMemo(() => group(sharedChains, ([, chain]) => chain.topics.length), [sharedChains])
+
   const chainLengths = [...chainsByLength.keys()].sort((first, second) => first - second)
   const activeChainLength = chainsByLength.has(Number(chainLength)) ? chainLength : ''
   const chainsByResponseCount = group(
     chainsByLength.get(Number(activeChainLength)) ?? [],
     ([, chain]) => chain.startsByResponse.size,
   )
+  // Determine the active chain response count and find matching chains based on the selected chain length and response count
   const activeChainResponseCount = chainsByResponseCount.has(Number(chainResponseCount)) ? chainResponseCount : ''
   const matchingChains = (activeChainResponseCount
     ? chainsByResponseCount.get(Number(activeChainResponseCount))
     : chainsByLength.get(Number(activeChainLength))) ?? []
   const activeChain = matchingChains.find(([key]) => key === chainKey)?.[1]
-  const topicLabels = new Map(data.topics.map(({ id, label }) => [id, label]))
-  const sliderMax = Math.max(MIN_SHARED_RESPONSES, Number(activeChainResponseCount) || includedResponses.length)
-  const minimumResponses = Math.min(minimum, sliderMax)
+
   const matrix = useMemo(() => {
     if (!activeChainLength) {
       const { topics, ranked } = countTransitions(data, includedResponses)
@@ -400,6 +406,9 @@ export function TransitionMatrix({ data, responseIndices }: { data: Data; respon
     return countChainTransitions(data, chains, sequences)
   }, [data, includedResponses, activeChainLength, activeChainResponseCount, activeChain, chainKey, chainsByLength, sequences])
 
+  const topicLabels = new Map(data.topics.map(({ id, label }) => [id, label]))
+  const sliderMax = Math.max(MIN_SHARED_RESPONSES, Number(activeChainResponseCount) || includedResponses.length)
+  const minimumResponses = Math.min(minimum, sliderMax)
   const view = buildTransitionView(matrix.ranked, minimumResponses, comparison)
   const active = selected ? view.cells.get(selected.from)?.get(selected.to) : undefined
 
