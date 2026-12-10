@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
   pages: write
   id-token: write
 
@@ -41,7 +42,22 @@ jobs:
           npx vite build --mode pages --base "${PAGES_BASE_PATH%/}/"
           python -m backend.export_demo_data dist/demo-data.json
       - uses: actions/upload-pages-artifact@v3
+        id: upload
         with:
           path: dist
+      - name: Wait for Pages artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: ${{ steps.upload.outputs.artifact_id }}
+        run: |
+          for attempt in {1..12}; do
+            if gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" \
+                --jq ".artifacts[] | select(.id == $ARTIFACT_ID and .name == \"github-pages\").id" | grep -Fxq "$ARTIFACT_ID"; then
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::GitHub did not list the uploaded Pages artifact within 60 seconds."
+          exit 1
       - uses: actions/deploy-pages@v4
         id: deployment
