@@ -27,6 +27,7 @@ const responseDisplayOptions = [
 ] as const
 type ResponseDisplay = (typeof responseDisplayOptions)[number]['value']
 
+// Render a dialog showing details about a cell, response, or topic, with a title and close button
 function DetailsDialog({ title, titleId, wide, selection = false, onClose, children }: {
   title: string
   titleId: string
@@ -59,6 +60,7 @@ function DetailsDialog({ title, titleId, wide, selection = false, onClose, child
   )
 }
 
+// Render a dialog showing details about a cell, response, or topic, with options to explore related topics and responses
 export function CellDetails({ data, similarityData, cell, onCompareResponses, onClose }: {
   data: Data
   similarityData: Data
@@ -156,6 +158,8 @@ export function CellDetails({ data, similarityData, cell, onCompareResponses, on
   )
 }
 
+// Render the view for a response, which can be a text heatmap, topic coverage, 
+// similarity, or topic flow, depending on the selected display option
 function ResponseView({ data, similarityData, cell, display, onCompareResponses, onOpenTopic }: {
   data: Data
   similarityData: Data
@@ -297,6 +301,7 @@ const selectionDisplayOptions = [
 ] as const
 type SelectionDisplay = (typeof selectionDisplayOptions)[number]['value']
 
+
 function SelectionToolbar({ title, display, onChange }: {
   title: string; display: SelectionDisplay
   onChange: (value: SelectionDisplay) => void
@@ -360,6 +365,7 @@ export function SelectionDetails({ data, cells, onClose }: { data: Data; cells: 
   )
 }
 
+// Render a list of representative sentences for selected topics, along with a word cloud of TF-IDF terms
 function RepresentativeSentences({ data, cells, activeTerms, onTermChange, onClearTerms }: {
   data: Data; cells: Cell[]; activeTerms: ReadonlySet<string>
   onTermChange: (word: string, selected: boolean) => void; onClearTerms: () => void
@@ -434,6 +440,7 @@ function sentenceMatch(data: Data, { topicIndex, responseIndex }: Cell) {
   }
 }
 
+// Render diagram showing where the topic appears across responses, with lines for each response and markers for sentences above threshold
 function TopicPositionDiagram({ data, topicIndex }: { data: Data; topicIndex: number }) {
   const cells = data.responses.flatMap((_, responseIndex) => {
     const cell = { topicIndex, responseIndex }
@@ -453,6 +460,7 @@ function TopicPositionDiagram({ data, topicIndex }: { data: Data; topicIndex: nu
 
 type SentenceMatch = ReturnType<typeof sentenceMatch>
 
+// Render list of matching sentences for a topic, optionally grouped by topic, with probability and sentence text
 function MatchList({ data, matches, showTopics, activeTerms }: {
   data: Data
   matches: SentenceMatch[]
@@ -493,6 +501,7 @@ function MatchList({ data, matches, showTopics, activeTerms }: {
   )
 }
 
+// Render table of matching sentences for selected key groups, with filters for key groups, topics, and parent topics
 function MatchResults({ data, matches, selectedGroups, activeTerms }: {
   data: Data; matches: SentenceMatch[]
   selectedGroups: ReadonlySet<number>
