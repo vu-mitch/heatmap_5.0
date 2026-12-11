@@ -294,8 +294,8 @@ function TopicCoverage({ data, cell, onOpenTopic }: { data: Data; cell: Cell; on
 
 const selectionDisplayOptions = [
   { value: 'groups', label: 'Table view' },
-  { value: 'position', label: 'Positional diagram' },
   { value: 'text-heatmaps', label: 'Text heatmaps' },
+  { value: 'position', label: 'Positional diagram' },
   { value: 'topic-sequences', label: 'Topic transitions' },
   { value: 'transition-matrix', label: 'Transition matrix' },
 ] as const
