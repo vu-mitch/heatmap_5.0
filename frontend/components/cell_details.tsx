@@ -22,8 +22,8 @@ const responseDisplayOptions = [
   { value: 'text', label: 'Text', requiresPredictions: false },
   { value: 'heatmap', label: 'Text heatmap', requiresPredictions: true },
   { value: 'coverage', label: 'Topic coverage', requiresPredictions: false },
-  { value: 'similarity', label: 'Similarity', requiresPredictions: false },
   { value: 'flow', label: 'Topic flow', requiresPredictions: true },
+  { value: 'similarity', label: 'Similarity', requiresPredictions: false },
 ] as const
 type ResponseDisplay = (typeof responseDisplayOptions)[number]['value']
 
